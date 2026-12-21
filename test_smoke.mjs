@@ -24,7 +24,8 @@ function makeEl(tag = 'div') {
             if (ownText) return ownText;
             return el.children.map(c => c.textContent || c.text || '').join('');
         },
-        set textContent(v) { ownText = String(v); },
+        // like a browser: replaces all children
+        set textContent(v) { ownText = String(v); this.children = []; },
         appendChild(child) {
             if (child && child.tagName === '#FRAGMENT') {
                 this.children.push(...child.children);
@@ -237,7 +238,7 @@ check('detail title set', byId['detail-title'].textContent.length > 0);
         byId['back-btn'].onclick();
         check('back from material detail', location.hash.startsWith('#/recipe/'));
     } else {
-        check('material slot clickable found', false);
+        check('group material offers a chooser', byId['detail-grid'].children[0].children.some(c => c.tagName === 'SELECT'));
     }
 }
 
@@ -259,6 +260,21 @@ if (emptySlot) {
 // --- 5. Back button ---
 fire(byId['back-btn'], 'click');
 check('back returns to search', location.hash === '#/search' && byId['search-screen'].classList.contains('active'));
+
+// Planner skill level used to unlock the Total Difficulty bonus
+function setSkill(name, level) {
+    const find = root => {
+        for (const child of root.children) {
+            if (child.getAttribute?.('aria-label') === `${name} level`) return child;
+            const found = child.children && find(child);
+            if (found) return found;
+        }
+        return null;
+    };
+    const input = find(byId['planner-skills']);
+    input.value = String(level);
+    fire(input, 'change', { target: input });
+}
 
 // --- 6. Loadout: equip a weapon with materials that have stats ---
 // Find Steel Sword recipe, open it, equip
@@ -310,12 +326,17 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         const detailText = byId['stats-container'].children.map(c => c.textContent).join(' ');
         check('no Inheritance Effects section (recipe materials contribute nothing)', !detailText.includes('Inheritance Effects'));
         fire(byId['equip-btn'], 'click');
+        const lockedText = byId['loadout-stats-grid'].children.map(c => c.textContent).join(' ');
+        check('TDU bonus withheld below skill 50', /ATK:\s*58/.test(lockedText) && lockedText.includes('Not included until'));
+        setSkill('Forging', 50);
+        api.refreshLoadout();
         const boxes = byId['loadout-stats-grid'].children.map(c => c.textContent).join(' ');
         // base ATK 58/Diz 3, no DEF at all; recipe Iron/Bronze DEF not counted;
         // TDU 19 (Iron2+Iron2+Bronze15) >= 10 grants the +10 ATK tier bonus
         check('recipe materials do not add stats (DEF 0)', /DEF:\s*0/.test(boxes));
         check('TDU bonus applied (+10 ATK at skill >= 50)', /ATK:\s*68/.test(boxes) && boxes.includes('Total Difficulty bonus'));
         console.log('    Steel Edge totals (no inheritance):', boxes.replace(/\s+/g, ' ').slice(0, 140));
+        setSkill('Forging', 0);
     } else {
         check('Steel Edge found', false);
     }
@@ -331,11 +352,9 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         check('empty slot is fillable on equipment', !!emptySlot);
         emptySlot.onclick();
         check('pick mode active for inheritance', !byId['pick-banner'].hidden);
-        // find Iron: ingredient items pick up their Category value from the
-        // data dump, which for Iron resolves to the 'Short Sword' subtype
         skill.value = 'All';
         fire(skill, 'change', { target: skill });
-        subtype.value = 'Short Sword';
+        subtype.value = 'Material';
         fire(subtype, 'change', { target: subtype });
         const iron = byId['recipe-list'].children.find(li => li.textContent.startsWith('Iron —'));
         check('Iron found in results', !!iron);
@@ -471,6 +490,57 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     } else {
         check('Salad found', false);
     }
+}
+
+// --- 6g. Data interpretation, saving and removing inherited items ---
+{
+    const open = (skillName, subtypeName, itemName) => {
+        skill.value = skillName;
+        fire(skill, 'change', { target: skill });
+        subtype.value = subtypeName;
+        fire(subtype, 'change', { target: subtype });
+        const li = byId['recipe-list'].children.find(c => c.textContent.startsWith(itemName + ' —'));
+        if (li) fire(byId['recipe-list'], 'click', { target: li });
+        return !!li;
+    };
+    const statText = () => byId['stats-container'].children.map(c => c.textContent).join(' ');
+    const saved = () => JSON.parse(localStorage.getItem('rf4-loadout'));
+
+    check('Snakesword is a Short Sword', open('Forging', 'Short Sword', 'Snakesword'));
+    check('Gloves fist weapon is under Fist', open('Forging', 'Fist', 'Gloves') && statText().includes('ATK: 172'));
+    check('Gloves accessory keeps its own stats', open('Crafting', 'Accessory', 'Gloves') && statText().includes('DEF: 42'));
+    check('fractions shown as percentages', statText().includes('Stun%: 30%'));
+    check('mojibake names repaired', open('Forging', 'Fist', 'Golem Punch'));
+    open('Cooking', 'Oven', 'Bread');
+    check('no non-edible warning on required ingredients', !statText().includes('non-edible'));
+
+    // a member of a group finds recipes asking for the group
+    skill.value = 'Forging';
+    fire(skill, 'change', { target: skill });
+    subtype.value = 'Short Sword';
+    fire(subtype, 'change', { target: subtype });
+    const materialSelect = byId['input-grid'].children[0];
+    materialSelect.value = 'Iron';
+    fire(materialSelect, 'change', { target: materialSelect });
+    check('searching Iron finds Broadsword (Minerals)', byId['recipe-list'].children.some(c => c.textContent.startsWith('Broadsword')));
+    materialSelect.value = '';
+    fire(materialSelect, 'change', { target: materialSelect });
+
+    open('Forging', 'Short Sword', 'Broadsword');
+    fire(byId['equip-btn'], 'click');
+    fire(byId['loadout-slots'].children[0], 'click', { target: byId['loadout-slots'].children[0] });
+    const slots = () => byId['detail-grid'].children;
+    const chooser = slots()[0].children.find(c => c.tagName === 'SELECT');
+    chooser.value = 'Iron';
+    fire(chooser, 'change', { target: chooser });
+    check('chosen group material is saved, not inherited', saved().Weapon.slots[0] === 'Iron' && saved().Weapon.inherited[0] === false);
+
+    slots()[1].onclick();
+    open('Ingredient', 'Material', 'Bronze');
+    check('inherited pick is saved', typeof saved().Weapon.slots[1]?.id === 'string' && saved().Weapon.inherited[1] === true);
+    const remove = slots()[1].children.find(c => c.className === 'slot-remove');
+    fire(remove, 'click', { stopPropagation() {} });
+    check('inherited item can be removed', saved().Weapon.slots[1] === null && saved().Weapon.inherited[1] === false);
 }
 
 // --- 7. Modal export ---

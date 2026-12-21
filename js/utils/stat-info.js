@@ -109,6 +109,15 @@ export const COMBAT_STAT_ORDER = [
     'Diz Res%', 'Crt Res%', 'Knock Res%', 'Psn Res%', 'Seal Res%', 'Par Res%', 'Slp Res%', 'Ftg Res%', 'Sick Res%', 'Fnt Res%', 'Drain Res%'
 ];
 
+// Stats named with '%' are stored as fractions (0.07 = 7%)
+export function formatStat(statName, value) {
+    return statName.includes('%') ? `${Math.round(value * 100)}%` : String(value);
+}
+
+export function formatBonus(statName, value) {
+    return (value > 0 ? '+' : '') + formatStat(statName, value);
+}
+
 // Attach a click-to-explore tooltip to a stat box.
 // The tooltip is a single shared element so only one can be open at a time.
 let tooltipEl = null;

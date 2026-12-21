@@ -24,6 +24,10 @@ baseStats(item) = non-zero combat stat columns of the item's row in the 'Equipme
 ```
 inheritedStats(item) = Σ upgradeStats(slot)  for each slot where item.inherited[i] is true
                        capped at the first 3 inherited slots
+Double Steel / 10-Fold Steel add 2x / 8x the previous extra item's effect (once each).
+Object X reverses the effects of later extra items until a steel is used.
+(Community-reported; not verified in-game.)
+
 slotUpgradeStats(slot) =
     slot is a crafted item  → that item's recipe.upgradeStats   (its own materials do NOT carry over)
     slot is a plain material → upgradeStats of that material
@@ -101,15 +105,8 @@ cookStats(item) = the '... cook' columns of the item's row in the 'Upgrade Value
 
 ### 2.3 Non-edible ingredients
 
-```
-nonEdible(recipe) = any material with no 'Item Use Values' entry
-```
-
-- When a recipe contains a non-edible ingredient (ores, monster parts, etc.), the app
-  flags it: in-game the dish's base stats are overwritten with a negative effect that
-  scales with level ("unbalanced").
-- **Source:** Kirbye2006, Part Two §3 ("If even one of these is included in a recipe,
-  the Base Stats of the cooked item are over-written to have a negative effect").
+A recipe's own required ingredients never unbalance it, and the app only allows
+inheritance on equipment, so no non-edible warning is shown.
 
 ---
 
@@ -133,8 +130,8 @@ contribution(stat) per skill =
 
 yield  = the skill's per-level stat value from the 'Skill Stats' sheet (38 skills,
          identified by row index; the craftSubClass column is unreliable)
-multiplier (HP)      = 1 + floor((level − 1) / 50)      — HP yields double every 50 skill levels
-multiplier (STR/INT/VIT) = 1 + floor((level − 1) / 300) — double every 300
+multiplier (HP)      = 1 + floor((level − 1) / 50)      — multiplier rises by 1 every 50 skill levels
+multiplier (STR/INT/VIT) = 1 + floor((level − 1) / 300) — rises by 1 every 300
 multiplier (RP)      = 1, with the level capped at 100  — RP yields cap at skill level 100
 
 Final stat = levelStats[level].stat + Σ contributions over all skills
@@ -146,7 +143,8 @@ Final stat = levelStats[level].stat + Σ contributions over all skills
   values, which is what produces the documented rounding behavior.
 - **Data:** `Skill Stats` sheet. **Sources:** clepe (full table + multipliers +
   cap/rounding rules); verified against his worked examples (Mining 50 → 75 HP;
-  Axe/Hammer 600 → 605 STR; 601 → 1206 STR).
+  Axe/Hammer 600 → 605 STR). The implementation gives 906 STR at 601; an earlier
+  version of this document said 1206. Neither has been checked against the game.
 - **Implementation:** `computeCharacterStats` in `js/components/planner.js`.
 
 ### 3.3 Derived combat stats
@@ -212,5 +210,7 @@ crafts until empty = floor(maxRP / craftRpCost)
   the dump).
 - In-game, recipes with 4+ required materials randomly promote one of them to an
   "extra" item; the app deterministically counts only player-inherited slots.
-- TDU bonus shown unconditionally with the "skill ≥ 50" condition (the app cannot know
+- TDU bonus is added only when the Planner's skill level is 50+ (otherwise a note shows it).
+- Crafting RP cost ignores recipe level vs skill level (formula unknown).
+- Total Rarity bonus is not modelled. (The app cannot know
   the player's skill).

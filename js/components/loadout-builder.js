@@ -1,5 +1,6 @@
-import { CustomItem, sumStats, inheritedStats, materialDifficulty, tduBonus } from '../models/custom-item.js';
-import { attachStatInfo, COMBAT_STAT_ORDER } from '../utils/stat-info.js';
+import { CustomItem, sumStats, inheritedStats, materialDifficulty, tduBonus, BONUS_SKILL_LEVEL } from '../models/custom-item.js';
+import { getSkillLevel } from './planner.js';
+import { attachStatInfo, formatStat, COMBAT_STAT_ORDER } from '../utils/stat-info.js';
 
 export class LoadoutBuilder {
     constructor(gameData, onSlotEmptyClick, onSlotFilledClick, onNavigate) {
@@ -184,15 +185,20 @@ export class LoadoutBuilder {
         const contributionParts = [];
         let tduAtk = 0;
         let tduDef = 0;
+        const locked = [];
         Object.values(this.slots).forEach(item => {
             if (!item) return;
             const baseRecipe = item.baseRecipe;
             const isWeapon = this.weaponSubtypes.includes(baseRecipe.subtype);
             const inherited = inheritedStats(item, this.recipeByName);
             const bonus = tduBonus(materialDifficulty(item, this.recipeByName), isWeapon);
-            if (isWeapon) tduAtk += bonus;
-            else tduDef += bonus;
-            const tduEntry = bonus > 0 ? { [isWeapon ? 'ATK' : 'DEF']: bonus } : null;
+            const unlocked = getSkillLevel(baseRecipe.skill) >= BONUS_SKILL_LEVEL;
+            if (bonus > 0 && !unlocked) {
+                locked.push(`${baseRecipe.name} +${bonus} ${isWeapon ? 'ATK' : 'DEF'} (${baseRecipe.skill})`);
+            }
+            if (unlocked && isWeapon) tduAtk += bonus;
+            else if (unlocked) tduDef += bonus;
+            const tduEntry = unlocked && bonus > 0 ? { [isWeapon ? 'ATK' : 'DEF']: bonus } : null;
             contributionParts.push(baseRecipe.baseStats, inherited.stats, tduEntry);
         });
         const totalStats = sumStats(...contributionParts);
@@ -207,7 +213,7 @@ export class LoadoutBuilder {
             nameLabel.textContent = `${stat}:`;
             
             statBox.appendChild(nameLabel);
-            statBox.appendChild(document.createTextNode(` ${totalStats[stat] || 0}`));
+            statBox.appendChild(document.createTextNode(` ${formatStat(stat, totalStats[stat] || 0)}`));
             attachStatInfo(statBox, stat, 'general');
             boxFragment.appendChild(statBox);
         });
@@ -219,6 +225,13 @@ export class LoadoutBuilder {
             if (tduAtk > 0) parts.push(`+${tduAtk} ATK`);
             if (tduDef > 0) parts.push(`+${tduDef} DEF`);
             note.textContent = `Includes Total Difficulty bonus (skill ≥ 50): ${parts.join(', ')}`;
+            boxFragment.appendChild(note);
+        }
+
+        if (locked.length > 0) {
+            const note = document.createElement('div');
+            note.className = 'stat-note';
+            note.textContent = `Not included until the Planner skill is ${BONUS_SKILL_LEVEL}+: ${locked.join(', ')}`;
             boxFragment.appendChild(note);
         }
 

@@ -80,15 +80,14 @@ The `data.json` format is produced by an external conversion script (see `specs.
      present in this dataset.
    - Dishes/medicine detail shows `useStats` (Dish Effects, unscaled — dish level = average
      ingredient level is not computable without item levels) plus the summed `cookStats` of the
-     ingredients (Ingredient Cooking Effects). Recipes containing non-edible ingredients
-     (no `useStats` entry) are flagged — in-game their base effects become negative/unbalanced.
+     ingredients (Ingredient Cooking Effects).
 7. **Loadout Editor:** 6 slots (Weapon, Shield, Headgear, Armor, Shoes, Accessory). Weapon
    subtypes map to the Weapon slot. Export/import uses a Base64(URI-encoded JSON) code via an
    in-app modal.
 8. **Character Planner** (`js/components/planner.js`): parses the `Level Up` sheet (base
    stats + per-level gains), the `Skill Stats` sheet (38 per-skill stat yields, named by
    row index — the `craftSubClass` column is unreliable), and the `Skill Action Exp` sheet
-   (craft RP costs). Stat math follows clepe's Stats Guide: HP yields double every 50 skill
+   (craft RP costs). Stat math follows clepe's Stats Guide: HP yields step up every 50 skill
    levels, STR/INT/VIT every 300, RP caps at skill 100; per-skill contributions floor
    individually. Craft cost = flat RP + % of max RP.
 9. **Crafting Planner** (on equipment recipe details): interactive prediction with
@@ -98,4 +97,4 @@ The `data.json` format is produced by an external conversion script (see `specs.
    TLU/TDU flagged below skill 50. Base weapon elements come from the `Attribute`
    column of the `Equipment List` sheet. `js/models/craft-calculator.js` holds the
    TLU tiers, elemental-stone constants, and core detection.
-10. **Service Worker:** network-first with cache fallback; cache version `rf4-recipes-v17`.
+10. **Service Worker:** network-first with cache fallback; cache version `rf4-recipes-v18`.

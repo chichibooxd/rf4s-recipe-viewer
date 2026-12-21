@@ -4,6 +4,23 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v18] - 2026-12-21
+
+### Fixed
+- Item categories are read as numbers: ingredients are no longer equippable or filed
+  under nonsense subtypes; all weapons and headgear can be equipped.
+- Items sharing a name (Gloves, Venti's Charm) keep their own stats.
+- Percentage stats display as percentages; mis-encoded item names are repaired.
+- Removed the incorrect "non-edible ingredients" warning.
+- Inherited items on equipped gear are saved, and can be removed.
+- The Total Difficulty bonus only counts when the Planner skill is 50+.
+
+### Added
+- Group ingredients ("Minerals", "Furs", ...) can be filled with a specific item, and
+  searching for a member finds those recipes.
+- Double Steel, 10-Fold Steel and Object X effects (community-reported rules).
+- A note when a recipe's level is above your skill (real RP cost is higher).
+
 ## [v17] - 2026-08-08
 
 ### Added

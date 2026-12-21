@@ -1,6 +1,7 @@
 import { LoadoutBuilder } from './loadout-builder.js';
-import { CustomItem, sumStats, inheritedStats, materialDifficulty, tduBonus, slotUpgradeStats } from '../models/custom-item.js';
-import { attachStatInfo } from '../utils/stat-info.js';
+import { CustomItem, sumStats, inheritedStats, materialDifficulty, tduBonus, extraItemEffects, BONUS_SKILL_LEVEL } from '../models/custom-item.js';
+import { attachStatInfo, formatStat, formatBonus } from '../utils/stat-info.js';
+import { EQUIPMENT_CATEGORIES, categoryName, sheetProduces, fixText, materialName as cleanMaterialName, ingredientGroups, usesMaterials } from '../models/item-data.js';
 import { initPlanner, getCraftRpCostForSkill, getPlannerMaxRp, getSkillLevel } from './planner.js';
 import { tluBonus, detectCores, ELEMENTS } from '../models/craft-calculator.js';
 
@@ -24,7 +25,7 @@ const COOK_COLS = [
 ];
 
 export async function initRecipeViewer() {
-    let gameData = { materials: [], recipes: [] };
+    let gameData = { materials: [], recipes: [], groups: {} };
     let selectedMaterials = ["", "", "", "", "", ""];
     let selectedSkill = "All";
     let selectedSubtype = "All";
@@ -247,7 +248,7 @@ export async function initRecipeViewer() {
     // --- Data processing ---
 
     function processData(rawData) {
-        const strings = rawData.strings;
+        const strings = rawData.strings.map(fixText);
         const sheets = rawData.data;
         
         const stringToIndex = {};
@@ -256,11 +257,11 @@ export async function initRecipeViewer() {
         const recipes = [];
         const materialNames = new Set();
         const baseStatsByItem = {};
-        const upgradeEffectsByItem = {};
         const useEffectsByItem = {};
-        const cookEffectsByItem = {};
-        const difficultyByItem = {};
-        const elementByItem = {};
+        // Different items can share a name (Gloves, Venti's Charm), so these
+        // hold one entry per row, in sheet order
+        const equipmentByItem = {};
+        const upgradesByItem = {};
         
         // Parse Equipment List to get stats
         const equipmentSheetId = stringToIndex['Equipment List'];
@@ -292,12 +293,13 @@ export async function initRecipeViewer() {
                             }
                         }
                     });
-                    if (Object.keys(statValues).length > 0) {
-                        baseStatsByItem[itemName] = statValues;
-                    }
-                    if (attributeColumnIndex !== -1 && attributeColumnIndex < row.length && row[attributeColumnIndex]) {
-                        elementByItem[itemName] = strings[row[attributeColumnIndex]];
-                    }
+                    const hasStats = Object.keys(statValues).length > 0;
+                    if (hasStats) baseStatsByItem[itemName] = statValues;
+                    (equipmentByItem[itemName] ||= []).push({
+                        baseStats: hasStats ? statValues : null,
+                        element: (attributeColumnIndex !== -1 && attributeColumnIndex < row.length && row[attributeColumnIndex])
+                            ? strings[row[attributeColumnIndex]] : null
+                    });
                 }
             }
         }
@@ -328,9 +330,6 @@ export async function initRecipeViewer() {
                             }
                         }
                     });
-                    if (Object.keys(statValues).length > 0) {
-                        upgradeEffectsByItem[itemName] = statValues;
-                    }
                     cookColumnIndices.forEach(column => {
                         if (column.index < row.length) {
                             const value = row[column.index];
@@ -339,12 +338,13 @@ export async function initRecipeViewer() {
                             }
                         }
                     });
-                    if (Object.keys(cookValues).length > 0) {
-                        cookEffectsByItem[itemName] = cookValues;
-                    }
-                    if (difficultyColumnIndex !== -1 && difficultyColumnIndex < row.length && typeof row[difficultyColumnIndex] === 'number') {
-                        difficultyByItem[itemName] = row[difficultyColumnIndex];
-                    }
+                    const hasDifficulty = difficultyColumnIndex !== -1 && difficultyColumnIndex < row.length
+                        && typeof row[difficultyColumnIndex] === 'number';
+                    (upgradesByItem[itemName] ||= []).push({
+                        upgradeStats: Object.keys(statValues).length > 0 ? statValues : null,
+                        cookStats: Object.keys(cookValues).length > 0 ? cookValues : null,
+                        difficulty: hasDifficulty ? row[difficultyColumnIndex] : 0
+                    });
                 }
             }
         }
@@ -377,6 +377,39 @@ export async function initRecipeViewer() {
             }
         }
 
+        // Item Values: the numeric category and type of every item
+        const itemEntries = [];
+        const entriesByName = {};
+        const itemValuesRows = sheets[stringToIndex['Item Values']] || [[]];
+        const itemValuesHeaders = itemValuesRows[0].map(id => strings[id]);
+        const nameColumn = itemValuesHeaders.indexOf('Item');
+        const itemTypeColumn = itemValuesHeaders.indexOf('Item Type');
+        const categoryColumn = itemValuesHeaders.indexOf('Category');
+        for (let i = 1; i < itemValuesRows.length; i++) {
+            const row = itemValuesRows[i];
+            if (!row[nameColumn]) continue;
+            const entry = { name: strings[row[nameColumn]], itemType: row[itemTypeColumn] || 0, category: row[categoryColumn] || 0 };
+            itemEntries.push(entry);
+            (entriesByName[entry.name] ||= []).push(entry);
+        }
+        const groups = ingredientGroups(itemEntries);
+
+        // Stats of the index-th item with this name
+        function statsFor(name, index = 0) {
+            const entries = entriesByName[name] || [];
+            const upgrade = upgradesByItem[name]?.[index] || upgradesByItem[name]?.[0];
+            const equipmentIndex = entries.slice(0, index).filter(e => e.category in EQUIPMENT_CATEGORIES).length;
+            const equipment = equipmentByItem[name]?.[equipmentIndex] || equipmentByItem[name]?.[0];
+            return {
+                baseStats: equipment?.baseStats || null,
+                upgradeStats: upgrade?.upgradeStats || null,
+                useStats: useEffectsByItem[name] || null,
+                cookStats: upgrade?.cookStats || null,
+                difficulty: upgrade?.difficulty || 0,
+                element: equipment?.element || null
+            };
+        }
+
         const recipeSheets = ['Craft Recipes', 'Forge Recipes', 'Cook & Chem Recipes'];
         
         recipeSheets.forEach(sheetName => {
@@ -384,6 +417,7 @@ export async function initRecipeViewer() {
             if (sheetId === undefined || !sheets[sheetId]) return;
             
             const rows = sheets[sheetId];
+            const recipeCounts = {};
             const headers = rows[0].map(id => strings[id]);
             
             const typeColumnIndex = headers.indexOf('Type');
@@ -431,7 +465,7 @@ export async function initRecipeViewer() {
                     if (columnIndex < row.length) {
                         const materialValue = row[columnIndex];
                         if (materialValue !== 0 && materialValue !== undefined) {
-                            const materialName = strings[materialValue];
+                            const materialName = cleanMaterialName(strings[materialValue] || '');
                             if (materialName) {
                                 materials.push(materialName);
                                 materialNames.add(materialName);
@@ -439,7 +473,17 @@ export async function initRecipeViewer() {
                         }
                     }
                 });
-                
+
+                // Which item of this name does this recipe make?
+                const entries = entriesByName[recipeName] || [];
+                const fitting = entries.map((entry, index) => index).filter(index => sheetProduces(sheetName, entries[index].category));
+                const occurrence = recipeCounts[recipeName] || 0;
+                recipeCounts[recipeName] = occurrence + 1;
+                const entryIndex = fitting[Math.min(occurrence, fitting.length - 1)] ?? 0;
+                const equipmentSubtype = EQUIPMENT_CATEGORIES[entries[entryIndex]?.category];
+                if (equipmentSubtype) subtypeName = equipmentSubtype;
+                else if (subtypeName === 'Unknown' && typeName !== 'Unknown') subtypeName = typeName;
+
                 recipes.push({
                     id: i + '_' + sheetId,
                     skill: skill,
@@ -448,105 +492,37 @@ export async function initRecipeViewer() {
                     name: recipeName,
                     level: level,
                     materials: materials,
-                    baseStats: baseStatsByItem[recipeName] || null,
-                    upgradeStats: upgradeEffectsByItem[recipeName] || null,
-                    useStats: useEffectsByItem[recipeName] || null,
-                    cookStats: cookEffectsByItem[recipeName] || null,
-                    difficulty: difficultyByItem[recipeName] || 0,
-                    element: elementByItem[recipeName] || null
+                    ...statsFor(recipeName, entryIndex)
                 });
             }
         });
         
         const knownRecipeNames = new Set(recipes.map(r => r.name));
-        
-        // Parse Item Values to add all other items
-        const itemValuesSheetId = stringToIndex['Item Values'];
-        if (itemValuesSheetId !== undefined && sheets[itemValuesSheetId]) {
-            const itemValuesRows = sheets[itemValuesSheetId];
-            const itemValuesHeaders = itemValuesRows[0].map(id => strings[id]);
-            const itemColumnIndex = itemValuesHeaders.indexOf('Item');
-            const typeColumnIndex = itemValuesHeaders.indexOf('Item Type');
-            const categoryColumnIndex = itemValuesHeaders.indexOf('Category');
 
-            for (let i = 1; i < itemValuesRows.length; i++) {
-                const row = itemValuesRows[i];
-                if (itemColumnIndex !== -1 && itemColumnIndex < row.length && row[itemColumnIndex] !== 0 && row[itemColumnIndex] !== undefined) {
-                    const itemName = strings[row[itemColumnIndex]];
-                    if (!knownRecipeNames.has(itemName)) {
-                        let typeStr = typeColumnIndex !== -1 && row[typeColumnIndex] ? strings[row[typeColumnIndex]] : 'Ingredient';
-                        let catStr = categoryColumnIndex !== -1 && row[categoryColumnIndex] ? strings[row[categoryColumnIndex]] : 'Ingredient';
-                        if (typeof typeStr === 'number') typeStr = strings[typeStr] || 'Ingredient';
-                        if (typeof catStr === 'number') catStr = strings[catStr] || 'Ingredient';
-                        
-                        recipes.push({
-                            id: 'item_' + (stringToIndex[itemName] || itemName.replace(/\s+/g, '_')),
-                            skill: 'Ingredient',
-                            type: typeStr,
-                            subtype: catStr,
-                            name: itemName,
-                            level: 0,
-                            materials: [],
-                            baseStats: baseStatsByItem[itemName] || null,
-                            upgradeStats: upgradeEffectsByItem[itemName] || null,
-                            useStats: useEffectsByItem[itemName] || null,
-                            cookStats: cookEffectsByItem[itemName] || null,
-                            difficulty: difficultyByItem[itemName] || 0,
-                    element: elementByItem[itemName] || null
-                        });
-                        knownRecipeNames.add(itemName);
-                    }
-                }
-            }
+        function addItem(prefix, name, type, subtype) {
+            if (knownRecipeNames.has(name)) return;
+            knownRecipeNames.add(name);
+            recipes.push({
+                id: prefix + (stringToIndex[name] || name.replace(/\s+/g, '_')),
+                skill: 'Ingredient',
+                type: type,
+                subtype: subtype,
+                name: name,
+                level: 0,
+                materials: [],
+                ...statsFor(name)
+            });
         }
 
-        // Add any remaining materials that weren't in Item Values
-        materialNames.forEach(matName => {
-            if (!knownRecipeNames.has(matName)) {
-                recipes.push({
-                    id: 'mat_' + (stringToIndex[matName] || matName.replace(/\s+/g, '_')),
-                    skill: 'Ingredient',
-                    type: 'Ingredient',
-                    subtype: 'Ingredient',
-                    name: matName,
-                    level: 0,
-                    materials: [],
-                    baseStats: baseStatsByItem[matName] || null,
-                    upgradeStats: upgradeEffectsByItem[matName] || null,
-                    useStats: useEffectsByItem[matName] || null,
-                    cookStats: cookEffectsByItem[matName] || null,
-                    difficulty: difficultyByItem[matName] || 0,
-                    element: elementByItem[matName] || null
-                });
-                knownRecipeNames.add(matName);
-            }
-        });
-
-        // Add any remaining equipment
-        Object.keys(baseStatsByItem).forEach(eqName => {
-            if (!knownRecipeNames.has(eqName)) {
-                recipes.push({
-                    id: 'eq_' + (stringToIndex[eqName] || eqName.replace(/\s+/g, '_')),
-                    skill: 'Ingredient',
-                    type: 'Equipment',
-                    subtype: 'Equipment',
-                    name: eqName,
-                    level: 0,
-                    materials: [],
-                    baseStats: baseStatsByItem[eqName] || null,
-                    upgradeStats: upgradeEffectsByItem[eqName] || null,
-                    useStats: useEffectsByItem[eqName] || null,
-                    cookStats: cookEffectsByItem[eqName] || null,
-                    difficulty: difficultyByItem[eqName] || 0,
-                    element: elementByItem[eqName] || null
-                });
-                knownRecipeNames.add(eqName);
-            }
-        });
+        // All other items, then any remaining materials and equipment
+        itemEntries.forEach(entry => addItem('item_', entry.name, categoryName(entry.category), categoryName(entry.category)));
+        materialNames.forEach(name => addItem('mat_', name, 'Ingredient', 'Ingredient'));
+        Object.keys(baseStatsByItem).forEach(name => addItem('eq_', name, 'Equipment', 'Equipment'));
 
         return {
             materials: Array.from(materialNames).sort(),
-            recipes: recipes
+            recipes: recipes,
+            groups: groups
         };
     }
 
@@ -595,7 +571,10 @@ export async function initRecipeViewer() {
             const subtypeMatch = selectedSubtype === "All" || recipe.subtype === selectedSubtype;
             
             if (skillMatch && subtypeMatch) {
-                recipe.materials.forEach(material => availableMaterials.add(material));
+                recipe.materials.forEach(material => {
+                    availableMaterials.add(material);
+                    (gameData.groups[material] || []).forEach(member => availableMaterials.add(member));
+                });
             }
         });
         
@@ -662,21 +641,11 @@ export async function initRecipeViewer() {
             return;
         }
 
-        const selectedMaterialCounts = {};
-        selectedMaterialList.forEach(item => { selectedMaterialCounts[item] = (selectedMaterialCounts[item] || 0) + 1; });
-
         const matchingRecipes = gameData.recipes.filter(recipe => {
             if (selectedSkill !== "All" && recipe.skill !== selectedSkill) return false;
             if (selectedSubtype !== "All" && recipe.subtype !== selectedSubtype) return false;
 
-            if (selectedMaterialList.length > 0) {
-                const recipeMaterialCounts = {};
-                recipe.materials.forEach(item => { recipeMaterialCounts[item] = (recipeMaterialCounts[item] || 0) + 1; });
-                for (const item in selectedMaterialCounts) {
-                    if (!recipeMaterialCounts[item] || recipeMaterialCounts[item] < selectedMaterialCounts[item]) return false; 
-                }
-            }
-            return true;
+            return selectedMaterialList.length === 0 || usesMaterials(recipe.materials, selectedMaterialList, gameData.groups);
         });
 
         matchingRecipes.sort((a, b) => a.level - b.level);
@@ -712,6 +681,7 @@ export async function initRecipeViewer() {
             // Inheritance: Add item to target slot
             inheritanceTarget.targetItem.setSlot(inheritanceTarget.slotIndex, new CustomItem(recipe));
             const itemToView = inheritanceTarget.targetItem;
+            loadoutBuilder.persist(); // the target may be an equipped item
             setPickMode(null); // clear state
             openDetail(itemToView);
         } else {
@@ -732,6 +702,9 @@ export async function initRecipeViewer() {
         grid.className = 'stats-grid';
         const crafts = Math.floor(maxRp / rpCost);
         appendStatNote(grid, `Crafting costs ${rpCost} RP (planner max RP ${maxRp} → ${crafts} crafts)`);
+        if (recipe.level > getSkillLevel(recipe.skill)) {
+            appendStatNote(grid, `This recipe (Lv.${recipe.level}) is above your ${recipe.skill} skill, so the real RP cost is likely higher.`);
+        }
         statsContainer.appendChild(grid);
     }
 
@@ -903,21 +876,15 @@ export async function initRecipeViewer() {
             // Total Difficulty Used from the data (unchanged by levels)
             const totalDifficulty = materialDifficulty(item, recipeByName);
             const tduBonusValue = tduBonus(totalDifficulty, isWeapon);
-            const tduBonusStat = tduBonusValue > 0 ? { [isWeapon ? 'ATK' : 'DEF']: tduBonusValue } : null;
+            const unlocked = skillLevel >= BONUS_SKILL_LEVEL;
+            const tduBonusStat = unlocked && tduBonusValue > 0 ? { [isWeapon ? 'ATK' : 'DEF']: tduBonusValue } : null;
 
             // Inherited effects: checked extras, max 3 in-game
-            const inheritedEffectValues = {};
-            let extraCount = 0;
-            slotControls.forEach((control, i) => {
-                if (!extraFlags[i] || extraCount >= 3) return;
-                const contributedStats = slotUpgradeStats(item.slots[i], recipeByName);
-                if (contributedStats) {
-                    Object.entries(contributedStats).forEach(([statName, statValue]) => {
-                        inheritedEffectValues[statName] = (inheritedEffectValues[statName] || 0) + statValue;
-                    });
-                }
-                extraCount++;
-            });
+            const extras = item.slots.filter(slot => slot != null)
+                .filter((slot, i) => extraFlags[i])
+                .slice(0, 3);
+            const inheritedEffectValues = extraItemEffects(extras, recipeByName);
+            const extraCount = extras.length;
 
             // Override base stats
             const overrideRecipe = overrideSelect.value ? recipeById.get(overrideSelect.value) : null;
@@ -933,25 +900,28 @@ export async function initRecipeViewer() {
             const coreDetection = detectCores(slotControls.map((control, i) =>
                 item.slots[i] instanceof CustomItem ? item.slots[i].baseRecipe.name : item.slots[i]));
 
-            const totalStats = sumStats(baseStats, inheritedEffectValues, tluBonusStats, tduBonusStat);
+            const totalStats = sumStats(baseStats, inheritedEffectValues, unlocked ? tluBonusStats : null, tduBonusStat);
 
             renderStatBox('TLU', totalLevelUsed);
             Object.entries(tluBonusStats).forEach(([statName, statValue]) => renderStatBox(`TLU ${TLU_STAT_NAMES[statName] || statName}`, `+${statValue}`));
             if (tduBonusValue > 0) renderStatBox(`TDU ${isWeapon ? 'ATK' : 'DEF'}`, `+${tduBonusValue}`);
             if (extraCount > 0) {
-                Object.entries(inheritedEffectValues).forEach(([statName, statValue]) => renderStatBox(`Extra ${statName}`, `+${statValue}`));
+                Object.entries(inheritedEffectValues).forEach(([statName, statValue]) => renderStatBox(`Extra ${statName}`, formatBonus(statName, statValue)));
             }
             renderStatBox('Total Stats', Object.entries(totalStats)
-                .map(([statName, statValue]) => `${TLU_STAT_NAMES[statName] || statName} ${statValue}`).join(', ') || '—');
+                .map(([statName, statValue]) => `${TLU_STAT_NAMES[statName] || statName} ${formatStat(statName, statValue)}`).join(', ') || '—');
 
+            if (overrideRecipe) {
+                renderResultNote(`In game, this override needs ${overrideRecipe.name} added as an ingredient.`);
+            }
             if (element) renderResultNote(`Element: ${element}${elementSelect.value !== 'None' ? ' (elemental stone)' : ''}`);
             if (coreDetection.count > 0) {
                 renderResultNote(coreDetection.allFour
                     ? 'All 4 cores present — +10% resistance to non-elemental damage.'
                     : `${coreDetection.count}/4 cores present — all four grant +10% non-elemental resistance.`);
             }
-            if ((skillLevel < 50) && (Object.keys(tluBonusStats).length > 0 || tduBonusValue > 0)) {
-                renderResultNote(`TLU/TDU bonuses apply at skill ≥ 50 — current level ${skillLevel}.`);
+            if (!unlocked && (Object.keys(tluBonusStats).length > 0 || tduBonusValue > 0)) {
+                renderResultNote(`TLU/TDU bonuses apply at skill ≥ 50 — current level ${skillLevel}, so Total Stats leaves them out.`);
             }
             const checkedExtras = extraFlags.filter(Boolean).length;
             if (checkedExtras > 3) {
@@ -994,7 +964,7 @@ export async function initRecipeViewer() {
             nameLabel.textContent = `${statName}:`;
             
             statBox.appendChild(nameLabel);
-            statBox.appendChild(document.createTextNode(` ${statValue}`));
+            statBox.appendChild(document.createTextNode(` ${formatStat(statName, statValue)}`));
             attachStatInfo(statBox, statName, context);
             boxFragment.appendChild(statBox);
         }
@@ -1008,6 +978,44 @@ export async function initRecipeViewer() {
         note.className = 'stat-note';
         note.textContent = text;
         grid.appendChild(note);
+    }
+
+    // Re-render after a slot changed, saving it if the item is equipped
+    function slotChanged(item) {
+        loadoutBuilder.persist();
+        showRecipeDetail(item);
+    }
+
+    function addRemoveButton(slotElement, item, index) {
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'slot-remove';
+        removeButton.textContent = '✕';
+        removeButton.setAttribute('aria-label', 'Remove inherited item');
+        removeButton.addEventListener('click', (e) => {
+            e.stopPropagation();
+            item.clearSlot(index);
+            slotChanged(item);
+        });
+        slotElement.appendChild(removeButton);
+    }
+
+    // Drop-down choosing which item fills a group material
+    function addGroupSelect(slotElement, item, index, group) {
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', `Choose ${group}`);
+        [group, ...gameData.groups[group]].forEach(name => {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name === group ? `Any: ${group}` : name;
+            select.appendChild(option);
+        });
+        select.value = item.slots[index];
+        select.addEventListener('change', () => {
+            item.chooseMaterial(index, select.value);
+            slotChanged(item);
+        });
+        slotElement.appendChild(select);
     }
 
     function showRecipeDetail(item) {
@@ -1029,7 +1037,11 @@ export async function initRecipeViewer() {
             slotElements[i].className = 'detail-slot'; // reset class
             slotElements[i].onclick = null; // clear previous handlers
 
-            if (slotValue) {
+            const group = recipe.materials[i];
+            if (slotValue && gameData.groups[group] && !item.inherited[i]) {
+                slotElements[i].classList.add('filled-base');
+                addGroupSelect(slotElements[i], item, i, group);
+            } else if (slotValue) {
                 if (slotValue instanceof CustomItem) {
                     slotElements[i].textContent = `[Inherit] ${slotValue.baseRecipe.name}`;
                     slotElements[i].classList.add('filled-nested');
@@ -1044,6 +1056,7 @@ export async function initRecipeViewer() {
                         slotElements[i].onclick = () => openDetail(new CustomItem(materialRecipe));
                     }
                 }
+                if (item.inherited[i]) addRemoveButton(slotElements[i], item, i);
             } else if (isEquipment) {
                 slotElements[i].textContent = 'Empty (+ Add Item)';
                 slotElements[i].classList.add('empty-fillable');
@@ -1093,7 +1106,7 @@ export async function initRecipeViewer() {
         if (isEquipment) {
             renderEquipmentStats(item, recipe, isWeapon);
         } else {
-            renderFoodStats(recipe);
+            renderFoodStats(item, recipe);
         }
 
         renderCraftCost(recipe);
@@ -1130,7 +1143,8 @@ export async function initRecipeViewer() {
         // TDU tier bonus (applies at skill >= 50)
         const totalDifficulty = materialDifficulty(item, recipeByName);
         const tduBonusValue = tduBonus(totalDifficulty, isWeapon);
-        const tduBonusStat = tduBonusValue > 0 ? { [isWeapon ? 'ATK' : 'DEF']: tduBonusValue } : null;
+        const unlocked = getSkillLevel(recipe.skill) >= BONUS_SKILL_LEVEL;
+        const tduBonusStat = unlocked && tduBonusValue > 0 ? { [isWeapon ? 'ATK' : 'DEF']: tduBonusValue } : null;
 
         const totalStatValues = sumStats(recipe.baseStats, inheritedContributions.stats, tduBonusStat);
         if (Object.keys(totalStatValues).length > 0 &&
@@ -1152,12 +1166,15 @@ export async function initRecipeViewer() {
                 nameLabel.textContent = `${statName}:`;
                 
                 statBox.appendChild(nameLabel);
-                statBox.appendChild(document.createTextNode(` ${statValue}`));
+                statBox.appendChild(document.createTextNode(` ${formatStat(statName, statValue)}`));
                 totalFragment.appendChild(statBox);
             }
             totalGrid.appendChild(totalFragment);
             if (tduBonusValue > 0) {
-                appendStatNote(totalGrid, `Includes Total Difficulty bonus (skill ≥ 50): +${tduBonusValue} ${isWeapon ? 'ATK' : 'DEF'} (TDU ${totalDifficulty})`);
+                const bonusText = `+${tduBonusValue} ${isWeapon ? 'ATK' : 'DEF'} (TDU ${totalDifficulty})`;
+                appendStatNote(totalGrid, unlocked
+                    ? `Includes Total Difficulty bonus (skill ≥ 50): ${bonusText}`
+                    : `Total Difficulty bonus ${bonusText} applies once the Planner's ${recipe.skill} skill is 50+.`);
             }
             statsContainer.appendChild(totalGrid);
         }
@@ -1169,22 +1186,10 @@ export async function initRecipeViewer() {
     // Food/medicine: base use effects + hidden cooking effects of ingredients.
     // Dish level in-game is the average ingredient level (level data is not
     // available in this dataset), so base effects are shown unscaled.
-    function renderFoodStats(recipe) {
-        const containsNonEdibleIngredient = recipe.materials.some(material => {
-            const materialRecipe = recipeByName.get(material);
-            return !materialRecipe || !materialRecipe.useStats;
-        });
-
-        if (containsNonEdibleIngredient) {
-            const warningGrid = document.createElement('div');
-            warningGrid.className = 'stats-grid';
-            appendStatNote(warningGrid, 'This recipe contains non-edible ingredients — in-game the dish\'s base effects become negative (unbalanced).');
-            statsContainer.appendChild(warningGrid);
-        }
-
+    function renderFoodStats(item, recipe) {
         renderStatSection('Dish Effects (base)', recipe.useStats, '', 'general');
 
-        const totalCookEffects = sumStats(...recipe.materials.map(material => {
+        const totalCookEffects = sumStats(...item.slots.map(material => {
             const materialRecipe = recipeByName.get(material);
             return materialRecipe ? materialRecipe.cookStats : null;
         }));

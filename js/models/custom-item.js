@@ -20,6 +20,19 @@ export class CustomItem {
         }
     }
 
+    // Put the recipe's default material back into a slot
+    clearSlot(index) {
+        this.slots[index] = this.baseRecipe.materials[index] ?? null;
+        this.inherited[index] = false;
+    }
+
+    // Choose which item fills a group material such as 'Minerals'
+    // (still a required material, so it is not inherited)
+    chooseMaterial(index, name) {
+        this.slots[index] = name;
+        this.inherited[index] = false;
+    }
+
     // Convert to a plain object for JSON serialization
     toJSON() {
         return {
@@ -27,7 +40,8 @@ export class CustomItem {
             slots: this.slots.map(slot => {
                 if (slot instanceof CustomItem) return slot.toJSON();
                 return slot; // string or null
-            })
+            }),
+            inherited: [...this.inherited]
         };
     }
 
@@ -48,7 +62,10 @@ export class CustomItem {
                     customItem.slots[i] = slotData;
                     // Derived: a slot that differs from the recipe default
                     // was inherited by the player.
-                    customItem.inherited[i] = slotData !== (recipe.materials[i] ?? null);
+                    const required = recipe.materials[i] ?? null;
+                    customItem.inherited[i] = Array.isArray(json.inherited)
+                        ? !!json.inherited[i]
+                        : slotData !== required && !gameData.groups?.[required]?.includes(slotData);
                 }
             }
         }
@@ -71,23 +88,50 @@ export function slotUpgradeStats(slot, recipeByName) {
     return null;
 }
 
+// Steels repeat the previous extra item's effect this many more times
+const STEEL_REPEATS = { 'Double Steel': 2, '10-Fold Steel': 8 };
+
+function slotName(slot) {
+    return slot instanceof CustomItem ? slot.baseRecipe.name : slot;
+}
+
+// Combined effect of extra items, applied in slot order:
+// - Double Steel / 10-Fold Steel add 2x / 8x the previous item's effect (once each)
+// - Object X reverses the effects of the items after it, until a steel is used
+// Community-reported rules; not verified against the game itself.
+export function extraItemEffects(slots, recipeByName) {
+    const totals = {};
+    const add = (stats, times) => Object.entries(stats || {}).forEach(([stat, val]) => {
+        totals[stat] = (totals[stat] || 0) + val * times;
+    });
+    const usedSteels = new Set();
+    let previous = null;
+    let sign = 1;
+    slots.forEach(slot => {
+        const name = slotName(slot);
+        if (name === 'Object X') {
+            sign = -1;
+        } else if (STEEL_REPEATS[name]) {
+            if (!usedSteels.has(name)) add(previous, STEEL_REPEATS[name]);
+            usedSteels.add(name);
+            sign = 1;
+        } else {
+            const stats = slotUpgradeStats(slot, recipeByName);
+            previous = stats && Object.fromEntries(Object.entries(stats).map(([stat, val]) => [stat, val * sign]));
+            add(previous, 1);
+        }
+    });
+    return totals;
+}
+
 // Sum of upgrade stats from the player-inherited slots only.
 // In-game, at most 3 extra items impart their effects during crafting;
 // the recipe's required materials contribute no stats.
 export function inheritedStats(item, recipeByName, maxExtra = 3) {
-    const totals = {};
-    let count = 0;
-    for (let i = 0; i < 6 && count < maxExtra; i++) {
-        if (!item.inherited[i] || item.slots[i] == null) continue;
-        const stats = slotUpgradeStats(item.slots[i], recipeByName);
-        if (stats) {
-            Object.entries(stats).forEach(([stat, val]) => {
-                totals[stat] = (totals[stat] || 0) + val;
-            });
-        }
-        count++;
-    }
-    return { stats: totals, count };
+    const extras = item.slots
+        .filter((slot, i) => item.inherited[i] && slot != null)
+        .slice(0, maxExtra);
+    return { stats: extraItemEffects(extras, recipeByName), count: extras.length };
 }
 
 // Total Difficulty Used (TDU): sum of the difficulty of every material
@@ -102,6 +146,8 @@ export function materialDifficulty(item, recipeByName) {
     }
     return total;
 }
+
+export const BONUS_SKILL_LEVEL = 50;
 
 // Total Difficulty Used tier bonus (applies at skill level >= 50).
 // Weapons gain ATK, other equipment gains DEF.

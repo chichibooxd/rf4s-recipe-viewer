@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { CustomItem, inheritedStats, materialDifficulty, tduBonus, slotUpgradeStats, sumStats } from './js/models/custom-item.js';
+import { CustomItem, inheritedStats, extraItemEffects, materialDifficulty, tduBonus, slotUpgradeStats, sumStats } from './js/models/custom-item.js';
 
 function runTests() {
     console.log("Running CustomItem tests...");
@@ -31,8 +31,10 @@ function runTests() {
         id: 1,
         slots: ['Iron', 'Bronze', 'Silver', {
             id: 2,
-            slots: ['Gold', null, null, null, null, null]
-        }, null, null]
+            slots: ['Gold', null, null, null, null, null],
+            inherited: [false, false, false, false, false, false]
+        }, null, null],
+        inherited: [false, false, true, true, false, false]
     });
     
     // Test 4: fromJSON (inherited flags derived from non-default slots)
@@ -50,6 +52,13 @@ function runTests() {
     assert.deepStrictEqual(reconstructed.slots[3].slots[0], 'Gold');
     // recipe default slots are not inherited; modified/extra slots are
     assert.deepStrictEqual(reconstructed.inherited, [false, false, true, true, false, false]);
+
+    // Steels and Object X act on neighbouring extra items
+    const effects = new Map([['Iron', { upgradeStats: { DEF: 1 } }]]);
+    assert.deepStrictEqual(extraItemEffects(['Iron', 'Double Steel'], effects), { DEF: 3 });
+    assert.deepStrictEqual(extraItemEffects(['Iron', '10-Fold Steel', '10-Fold Steel'], effects), { DEF: 9 });
+    assert.deepStrictEqual(extraItemEffects(['Object X', 'Iron'], effects), { DEF: -1 });
+    assert.deepStrictEqual(extraItemEffects(['Object X', 'Double Steel', 'Iron'], effects), { DEF: 1 });
 
     // Test 5: inheritedStats — only inherited slots contribute, capped at 3
     const recipeByName = new Map([
