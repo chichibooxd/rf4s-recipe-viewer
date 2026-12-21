@@ -97,4 +97,4 @@ The `data.json` format is produced by an external conversion script (see `specs.
    TLU/TDU flagged below skill 50. Base weapon elements come from the `Attribute`
    column of the `Equipment List` sheet. `js/models/craft-calculator.js` holds the
    TLU tiers, elemental-stone constants, and core detection.
-10. **Service Worker:** network-first with cache fallback; cache version `rf4-recipes-v18`.
+10. **Service Worker:** network-first with cache fallback; cache version `rf4-recipes-v19`.

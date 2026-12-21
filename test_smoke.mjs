@@ -204,7 +204,7 @@ function check(name, cond, extra = '') {
 // --- 1. Initial state ---
 check('search screen active', byId['search-screen'].classList.contains('active'));
 check('loadout screen hidden', !byId['loadout-screen'].classList.contains('active'));
-check('hint shown with no filters', !byId['results-status'].hidden && byId['results-status'].textContent.includes('Pick a skill'));
+check('hint shown with no filters', !byId['results-status'].hidden && byId['results-status'].textContent.includes('Type a name'));
 check('hash normalized to #/search', location.hash === '#/search');
 check('pick banner hidden', byId['pick-banner'].hidden);
 
@@ -221,7 +221,7 @@ check('results populated for Forging', byId['recipe-list'].children.length > 0);
 // --- 3. Open a detail from the list ---
 const listItem = byId['recipe-list'].children[0];
 console.log('    first result text:', JSON.stringify(listItem.textContent), 'id:', JSON.stringify(listItem.dataset.id));
-check('result label has Lv', listItem.textContent.includes('Lv.') && !/Lv\.0$/.test(listItem.textContent));
+check('result label has Lv', /Lv\.[1-9]/.test(listItem.textContent));
 fire(byId['recipe-list'], 'click', { target: listItem });
 console.log('    after click, hash:', JSON.stringify(location.hash));
 check('navigated to #/recipe/', location.hash.startsWith('#/recipe/'));
@@ -293,7 +293,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     fire(skill, 'change', { target: skill });
     subtype.value = 'Short Sword';
     fire(subtype, 'change', { target: subtype });
-    const target = byId['recipe-list'].children.find(li => li.textContent.includes('Steel Sword'));
+    const target = byId['recipe-list'].children.find(li => li.dataset.name.includes('Steel Sword'));
     if (target) {
         fire(byId['recipe-list'], 'click', { target });
         check('Steel Sword detail open', byId['detail-title'].textContent === 'Steel Sword');
@@ -318,7 +318,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     fire(skill, 'change', { target: skill });
     subtype.value = 'Dual Blade';
     fire(subtype, 'change', { target: subtype });
-    const target = byId['recipe-list'].children.find(li => li.textContent.includes('Steel Edge'));
+    const target = byId['recipe-list'].children.find(li => li.dataset.name.includes('Steel Edge'));
     if (target) {
         fire(byId['recipe-list'], 'click', { target });
         check('Steel Edge detail open', byId['detail-title'].textContent === 'Steel Edge');
@@ -345,7 +345,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
 // --- 6c. Inheritance adds upgrade stats (Iron DEF +1), capped at 3 ---
 {
     // open Steel Edge detail from the search list (still on Dual Blade filter)
-    const target = byId['recipe-list'].children.find(li => li.textContent.includes('Steel Edge'));
+    const target = byId['recipe-list'].children.find(li => li.dataset.name.includes('Steel Edge'));
     if (target) {
         fire(byId['recipe-list'], 'click', { target });
         const emptySlot = byId['detail-grid'].children.find(c => c.classList.contains('empty-fillable'));
@@ -356,7 +356,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         fire(skill, 'change', { target: skill });
         subtype.value = 'Material';
         fire(subtype, 'change', { target: subtype });
-        const iron = byId['recipe-list'].children.find(li => li.textContent.startsWith('Iron —'));
+        const iron = byId['recipe-list'].children.find(li => li.dataset.name === 'Iron');
         check('Iron found in results', !!iron);
         fire(byId['recipe-list'], 'click', { target: iron });
         check('returned to Steel Edge detail after pick', byId['detail-title'].textContent === 'Steel Edge');
@@ -398,7 +398,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     fire(skill, 'change', { target: skill });
     subtype.value = 'Dual Blade';
     fire(subtype, 'change', { target: subtype });
-    const target = byId['recipe-list'].children.find(li => li.textContent.includes('Steel Edge'));
+    const target = byId['recipe-list'].children.find(li => li.dataset.name.includes('Steel Edge'));
     fire(byId['recipe-list'], 'click', { target });
 
     const panel = byId['craft-planner-container'].children[0];
@@ -459,7 +459,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     fire(skill, 'change', { target: skill });
     subtype.value = 'All';
     fire(subtype, 'change', { target: subtype });
-    const target = byId['recipe-list'].children.find(li => li.textContent.includes('Wind Sword'));
+    const target = byId['recipe-list'].children.find(li => li.dataset.name.includes('Wind Sword'));
     if (target) {
         fire(byId['recipe-list'], 'click', { target });
         const text = byId['stats-container'].children.map(c => c.textContent).join(' ');
@@ -475,7 +475,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     fire(skill, 'change', { target: skill });
     subtype.value = 'All';
     fire(subtype, 'change', { target: subtype });
-    const salad = byId['recipe-list'].children.find(li => li.textContent.includes('Salad'));
+    const salad = byId['recipe-list'].children.find(li => li.dataset.name.includes('Salad'));
     if (salad) {
         fire(byId['recipe-list'], 'click', { target: salad });
         check('Salad detail open', byId['detail-title'].textContent === 'Salad');
@@ -499,7 +499,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         fire(skill, 'change', { target: skill });
         subtype.value = subtypeName;
         fire(subtype, 'change', { target: subtype });
-        const li = byId['recipe-list'].children.find(c => c.textContent.startsWith(itemName + ' —'));
+        const li = byId['recipe-list'].children.find(c => c.dataset.name === itemName);
         if (li) fire(byId['recipe-list'], 'click', { target: li });
         return !!li;
     };
@@ -519,12 +519,23 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     fire(skill, 'change', { target: skill });
     subtype.value = 'Short Sword';
     fire(subtype, 'change', { target: subtype });
-    const materialSelect = byId['input-grid'].children[0];
-    materialSelect.value = 'Iron';
-    fire(materialSelect, 'change', { target: materialSelect });
-    check('searching Iron finds Broadsword (Minerals)', byId['recipe-list'].children.some(c => c.textContent.startsWith('Broadsword')));
-    materialSelect.value = '';
-    fire(materialSelect, 'change', { target: materialSelect });
+    const bar = () => byId['input-grid'].children;
+    fire(bar().at(-1), 'click'); // "+ Material"
+    check('material picker opens', !byId['picker'].hidden);
+    byId['picker-search'].value = 'iron';
+    fire(byId['picker-search'], 'input');
+    const ironRow = byId['picker-list'].children.find(li => li.children[0].textContent === 'Iron');
+    fire(ironRow.children[0], 'click');
+    check('searching Iron finds Broadsword (Minerals)', byId['recipe-list'].children.some(c => c.dataset.name === 'Broadsword'));
+    fire(bar()[0], 'click'); // remove the chip
+    check('material chip removed', bar().length === 1);
+
+    byId['reset-btn'].onclick();
+    byId['name-search'].value = 'wind sw';
+    fire(byId['name-search'], 'input');
+    check('name search finds Wind Sword', byId['recipe-list'].children.some(c => c.dataset.name === 'Wind Sword'));
+    byId['name-search'].value = '';
+    fire(byId['name-search'], 'input');
 
     open('Forging', 'Short Sword', 'Broadsword');
     fire(byId['equip-btn'], 'click');

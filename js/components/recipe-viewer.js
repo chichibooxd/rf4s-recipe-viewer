@@ -26,7 +26,8 @@ const COOK_COLS = [
 
 export async function initRecipeViewer() {
     let gameData = { materials: [], recipes: [], groups: {} };
-    let selectedMaterials = ["", "", "", "", "", ""];
+    let selectedMaterials = [];
+    let nameQuery = "";
     let selectedSkill = "All";
     let selectedSubtype = "All";
     let loadoutBuilder = null;
@@ -45,6 +46,10 @@ export async function initRecipeViewer() {
     const detailTitle = document.getElementById('detail-title');
     const backBtn = document.getElementById('back-btn');
     const resetBtn = document.getElementById('reset-btn');
+    const nameSearch = document.getElementById('name-search');
+    const picker = document.getElementById('picker');
+    const pickerSearch = document.getElementById('picker-search');
+    const pickerList = document.getElementById('picker-list');
     const equipBtn = document.getElementById('equip-btn');
     const skillFilter = document.getElementById('skill-filter');
     const subtypeFilter = document.getElementById('subtype-filter');
@@ -68,6 +73,7 @@ export async function initRecipeViewer() {
             (slotName) => {
                 // Empty slot clicked: navigate to search, filter by subtype
                 setPickMode(null);
+                clearNameSearch();
                 if (slotName === 'Weapon') {
                     skillFilter.value = 'Forging';
                     selectedSkill = 'Forging';
@@ -115,7 +121,15 @@ export async function initRecipeViewer() {
         });
         
         updateSubtypeDropdown();
-        buildSearchGrid();
+        renderMaterialBar();
+        nameSearch.addEventListener('input', () => {
+            nameQuery = nameSearch.value.trim().toLowerCase();
+            filterRecipes();
+        });
+        pickerSearch.addEventListener('input', renderPickerList);
+        document.getElementById('picker-close-btn').addEventListener('click', closePicker);
+        picker.addEventListener('click', (e) => { if (e.target === picker) closePicker(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePicker(); });
         buildDetailGrid();
         filterRecipes();
 
@@ -131,7 +145,8 @@ export async function initRecipeViewer() {
 
         resetBtn.onclick = () => {
             setPickMode(null);
-            selectedMaterials = ["", "", "", "", "", ""];
+            selectedMaterials = [];
+            clearNameSearch();
             skillFilter.value = "All";
             selectedSkill = "All";
             selectedSubtype = "All";
@@ -180,6 +195,8 @@ export async function initRecipeViewer() {
         const route = parseHash();
         previousRoute = currentRoute;
         currentRoute = route;
+
+        closePicker();
 
         // Pick mode never survives navigation away from the search screen
         if (route.screen !== 'search') {
@@ -563,62 +580,88 @@ export async function initRecipeViewer() {
         subtypeFilter.value = selectedSubtype;
     }
 
-    function updateMaterialDropdowns() {
-        let availableMaterials = new Set();
-        
+    // Materials usable under the current skill / subtype filters
+    function availableMaterials() {
+        const available = new Set();
         gameData.recipes.forEach(recipe => {
             const skillMatch = selectedSkill === "All" || recipe.skill === selectedSkill;
             const subtypeMatch = selectedSubtype === "All" || recipe.subtype === selectedSubtype;
-            
             if (skillMatch && subtypeMatch) {
                 recipe.materials.forEach(material => {
-                    availableMaterials.add(material);
-                    (gameData.groups[material] || []).forEach(member => availableMaterials.add(member));
+                    available.add(material);
+                    (gameData.groups[material] || []).forEach(member => available.add(member));
                 });
             }
         });
-        
-        const materialOptions = Array.from(availableMaterials).sort();
-        
-        const selects = inputGrid.querySelectorAll('select');
-        selects.forEach((select, i) => {
-            const currentSelection = selectedMaterials[i];
-            
-            // Securely replace children
-            select.replaceChildren();
-            const emptyOption = document.createElement('option');
-            emptyOption.value = "";
-            emptyOption.textContent = "Empty";
-            select.appendChild(emptyOption);
-            
-            const optionFragment = document.createDocumentFragment();
-            materialOptions.forEach(mat => {
-                const optionElement = document.createElement('option');
-                optionElement.value = mat;
-                optionElement.textContent = mat;
-                optionFragment.appendChild(optionElement);
+        return [...available].sort();
+    }
+
+    // Drop selections the current filters no longer offer
+    function updateMaterialDropdowns() {
+        const available = new Set(availableMaterials());
+        selectedMaterials = selectedMaterials.filter(name => available.has(name));
+        renderMaterialBar();
+    }
+
+    function renderMaterialBar() {
+        inputGrid.replaceChildren();
+        selectedMaterials.forEach((name, i) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'chip chip-selected';
+            chip.textContent = `${name} ✕`;
+            chip.setAttribute('aria-label', `Remove ${name}`);
+            chip.addEventListener('click', () => {
+                selectedMaterials.splice(i, 1);
+                renderMaterialBar();
+                filterRecipes();
             });
-            select.appendChild(optionFragment);
-            
-            if (materialOptions.includes(currentSelection)) {
-                select.value = currentSelection;
-            } else {
-                select.value = "";
-                selectedMaterials[i] = "";
-            }
+            inputGrid.appendChild(chip);
+        });
+        if (selectedMaterials.length < 6) {
+            const addButton = document.createElement('button');
+            addButton.type = 'button';
+            addButton.className = 'chip chip-add';
+            addButton.textContent = '+ Material';
+            addButton.addEventListener('click', openPicker);
+            inputGrid.appendChild(addButton);
+        }
+    }
+
+    function openPicker() {
+        pickerSearch.value = '';
+        renderPickerList();
+        picker.hidden = false;
+        pickerSearch.focus();
+    }
+
+    function closePicker() {
+        picker.hidden = true;
+    }
+
+    function renderPickerList() {
+        const query = pickerSearch.value.trim().toLowerCase();
+        const matches = availableMaterials().filter(name => name.toLowerCase().includes(query));
+        pickerList.replaceChildren();
+        matches.forEach(name => {
+            const row = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = name;
+            button.addEventListener('click', () => {
+                selectedMaterials.push(name);
+                closePicker();
+                renderMaterialBar();
+                filterRecipes();
+            });
+            row.appendChild(button);
+            pickerList.appendChild(row);
         });
     }
 
-    function buildSearchGrid() {
-        for (let i = 0; i < 6; i++) {
-            const materialSelect = document.createElement('select');
-            materialSelect.addEventListener('change', (e) => {
-                selectedMaterials[i] = e.target.value;
-                filterRecipes();
-            });
-            inputGrid.appendChild(materialSelect);
-        }
-        updateMaterialDropdowns();
+    function clearNameSearch() {
+        nameQuery = "";
+        nameSearch.value = "";
     }
 
     function buildDetailGrid() {
@@ -632,11 +675,10 @@ export async function initRecipeViewer() {
 
     function filterRecipes() {
         recipeList.replaceChildren();
-        const selectedMaterialList = selectedMaterials.filter(val => val !== "");
-        
-        const noFilters = selectedMaterialList.length === 0 && selectedSkill === "All" && selectedSubtype === "All";
+
+        const noFilters = !nameQuery && selectedMaterials.length === 0 && selectedSkill === "All" && selectedSubtype === "All";
         if (noFilters) {
-            resultsStatus.textContent = 'Pick a skill, subtype, or materials to search';
+            resultsStatus.textContent = 'Type a name, or pick a skill, subtype or material to search.';
             resultsStatus.hidden = false;
             return;
         }
@@ -644,34 +686,51 @@ export async function initRecipeViewer() {
         const matchingRecipes = gameData.recipes.filter(recipe => {
             if (selectedSkill !== "All" && recipe.skill !== selectedSkill) return false;
             if (selectedSubtype !== "All" && recipe.subtype !== selectedSubtype) return false;
-
-            return selectedMaterialList.length === 0 || usesMaterials(recipe.materials, selectedMaterialList, gameData.groups);
+            if (nameQuery && !recipe.name.toLowerCase().includes(nameQuery)) return false;
+            return selectedMaterials.length === 0 || usesMaterials(recipe.materials, selectedMaterials, gameData.groups);
         });
 
-        matchingRecipes.sort((a, b) => a.level - b.level);
+        // Names starting with the query first, then craftable before plain items
+        const rank = recipe => (nameQuery && recipe.name.toLowerCase().startsWith(nameQuery) ? 0 : 2)
+            + (recipe.skill === 'Ingredient' ? 1 : 0);
+        matchingRecipes.sort((a, b) => rank(a) - rank(b) || a.level - b.level);
 
-        if (matchingRecipes.length === 0) {
-            resultsStatus.textContent = 'No recipes match your filters';
-            resultsStatus.hidden = false;
-            return;
-        }
-        resultsStatus.hidden = true;
+        resultsStatus.textContent = matchingRecipes.length === 0
+            ? 'No recipes match your filters'
+            : `${matchingRecipes.length} result${matchingRecipes.length === 1 ? '' : 's'}`;
+        resultsStatus.hidden = false;
 
         const resultFragment = document.createDocumentFragment();
-        matchingRecipes.forEach(recipe => {
-            const resultItem = document.createElement('li');
-            resultItem.className = 'recipe-item';
-            resultItem.dataset.id = recipe.id;
-            const typeLabel = recipe.skill === 'Ingredient'
-                ? (recipe.subtype !== 'Unknown' ? recipe.subtype : 'Ingredient')
-                : (recipe.subtype !== 'Unknown' ? `${recipe.subtype} Lv.${recipe.level}` : `${recipe.skill} Lv.${recipe.level}`);
-            resultItem.textContent = `${recipe.name} — ${typeLabel}`;
-            resultFragment.appendChild(resultItem);
-        });
+        matchingRecipes.forEach(recipe => resultFragment.appendChild(recipeRow(recipe)));
         recipeList.appendChild(resultFragment);
     }
 
-    recipeList.addEventListener('click', (e) => {
+    function textSpan(className, text) {
+        const element = document.createElement('span');
+        element.className = className;
+        element.textContent = text;
+        return element;
+    }
+
+    function recipeRow(recipe) {
+        const row = document.createElement('li');
+        row.className = 'recipe-item';
+        row.dataset.id = recipe.id;
+        row.dataset.name = recipe.name;
+        row.dataset.skill = recipe.skill;
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
+
+        const type = recipe.subtype !== 'Unknown' ? recipe.subtype : recipe.skill;
+        row.appendChild(textSpan('recipe-name', recipe.name));
+        row.appendChild(textSpan('recipe-meta', recipe.skill === 'Ingredient' ? type : `${type} Lv.${recipe.level}`));
+        if (recipe.materials.length > 0) {
+            row.appendChild(textSpan('recipe-materials', recipe.materials.join(', ')));
+        }
+        return row;
+    }
+
+    function chooseRecipe(e) {
         const clickedElement = e.target.closest('.recipe-item');
         if (!clickedElement) return;
         const recipe = recipeById.get(clickedElement.dataset.id);
@@ -688,6 +747,13 @@ export async function initRecipeViewer() {
             // Normal view
             openDetail(new CustomItem(recipe));
         }
+    }
+
+    recipeList.addEventListener('click', chooseRecipe);
+    recipeList.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        chooseRecipe(e);
     });
 
     let equipButtonClickHandler = null;
@@ -1066,42 +1132,19 @@ export async function initRecipeViewer() {
                 };
             } else {
                 slotElements[i].textContent = 'Empty';
+                slotElements[i].classList.add('unused');
             }
         }
         
         statsContainer.replaceChildren();
         
-        const baseStatsGrid = document.createElement('div');
-        baseStatsGrid.className = 'stats-grid';
-        baseStatsGrid.style.marginBottom = '15px';
-
-        const skillBox = document.createElement('div');
-        skillBox.className = 'stat-box';
-        const skillStrong = document.createElement('strong');
-        skillStrong.textContent = 'Skill:';
-        skillBox.appendChild(skillStrong);
-        skillBox.appendChild(document.createTextNode(` ${recipe.skill}`));
-        baseStatsGrid.appendChild(skillBox);
-
-        const levelBox = document.createElement('div');
-        levelBox.className = 'stat-box';
-        const levelStrong = document.createElement('strong');
-        levelStrong.textContent = 'Level:';
-        levelBox.appendChild(levelStrong);
-        levelBox.appendChild(document.createTextNode(` ${recipe.level}`));
-        baseStatsGrid.appendChild(levelBox);
-
-        if (recipe.element) {
-            const elementBox = document.createElement('div');
-            elementBox.className = 'stat-box';
-            const elementStrong = document.createElement('strong');
-            elementStrong.textContent = 'Element:';
-            elementBox.appendChild(elementStrong);
-            elementBox.appendChild(document.createTextNode(` ${recipe.element}`));
-            baseStatsGrid.appendChild(elementBox);
-        }
-
-        statsContainer.appendChild(baseStatsGrid);
+        const meta = document.createElement('div');
+        meta.className = 'detail-meta';
+        const isIngredient = recipe.skill === 'Ingredient';
+        meta.appendChild(textSpan('tag', isIngredient ? recipe.subtype : recipe.skill));
+        if (!isIngredient) meta.appendChild(textSpan('tag', `Lv. ${recipe.level}`));
+        if (recipe.element) meta.appendChild(textSpan('tag', `Element: ${recipe.element}`));
+        statsContainer.appendChild(meta);
 
         if (isEquipment) {
             renderEquipmentStats(item, recipe, isWeapon);
@@ -1110,6 +1153,7 @@ export async function initRecipeViewer() {
         }
 
         renderCraftCost(recipe);
+        renderUsedIn(recipe);
         renderCraftPlanner(item, recipe, isEquipment, isWeapon);
 
         if (loadoutBuilder && isEquipment) {
@@ -1124,21 +1168,38 @@ export async function initRecipeViewer() {
         }
     }
 
+    // Recipes that call for this item, directly or through its group
+    function renderUsedIn(recipe) {
+        const users = gameData.recipes
+            .filter(other => usesMaterials(other.materials, [recipe.name], gameData.groups))
+            .sort((a, b) => a.level - b.level);
+        if (users.length === 0) return;
+
+        const details = document.createElement('details');
+        details.className = 'used-in';
+        details.open = recipe.skill === 'Ingredient';
+        const summary = document.createElement('summary');
+        summary.textContent = `Used in ${users.length} recipe${users.length === 1 ? '' : 's'}`;
+        details.appendChild(summary);
+
+        const list = document.createElement('div');
+        list.className = 'used-in-list';
+        users.forEach(user => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'chip';
+            button.textContent = user.name;
+            button.addEventListener('click', () => openDetail(new CustomItem(user)));
+            list.appendChild(button);
+        });
+        details.appendChild(list);
+        statsContainer.appendChild(details);
+    }
+
     // Equipment: base + inherited-only contributions (max 3 extra items in-game)
     // + Total Difficulty Used (TDU) tier bonus.
     function renderEquipmentStats(item, recipe, isWeapon) {
-        renderStatSection('Base Combat Stats', recipe.baseStats, '', 'general');
-
         const inheritedContributions = inheritedStats(item, recipeByName);
-        if (inheritedContributions.count > 0) {
-            renderStatSection('Inheritance Effects', inheritedContributions.stats, '', 'upgrade');
-            if (inheritedContributions.count >= 3) {
-                const noteGrid = document.createElement('div');
-                noteGrid.className = 'stats-grid';
-                appendStatNote(noteGrid, 'In-game only 3 extra items impart their effects — further inherited items are not counted.');
-                statsContainer.appendChild(noteGrid);
-            }
-        }
 
         // TDU tier bonus (applies at skill >= 50)
         const totalDifficulty = materialDifficulty(item, recipeByName);
@@ -1177,6 +1238,18 @@ export async function initRecipeViewer() {
                     : `Total Difficulty bonus ${bonusText} applies once the Planner's ${recipe.skill} skill is 50+.`);
             }
             statsContainer.appendChild(totalGrid);
+        }
+
+        renderStatSection('Base Combat Stats', recipe.baseStats, '', 'general');
+
+        if (inheritedContributions.count > 0) {
+            renderStatSection('Inheritance Effects', inheritedContributions.stats, '', 'upgrade');
+            if (inheritedContributions.count >= 3) {
+                const noteGrid = document.createElement('div');
+                noteGrid.className = 'stats-grid';
+                appendStatNote(noteGrid, 'In-game only 3 extra items impart their effects — further inherited items are not counted.');
+                statsContainer.appendChild(noteGrid);
+            }
         }
 
         // What this item contributes when used as a material in another item

@@ -37,6 +37,14 @@ export class LoadoutBuilder {
         document.getElementById('code-import-btn').addEventListener('click', () => this.importFromModal());
         document.getElementById('code-close-btn').addEventListener('click', () => this.closeModal());
 
+        const toggle = document.getElementById('stats-toggle');
+        toggle.addEventListener('click', () => {
+            const showAll = !this.statsGrid.classList.contains('show-all');
+            this.statsGrid.classList.toggle('show-all', showAll);
+            toggle.textContent = showAll ? 'Hide zeros' : 'Show all';
+            toggle.setAttribute('aria-pressed', String(showAll));
+        });
+
         this.renderSlots();
         this.renderStats();
     }
@@ -107,7 +115,7 @@ export class LoadoutBuilder {
         Object.keys(this.slots).forEach(slot => {
             const item = this.slots[slot];
             const slotElement = document.createElement('div');
-            slotElement.className = 'loadout-slot';
+            slotElement.className = item ? 'loadout-slot' : 'loadout-slot empty';
             
             const slotTitle = document.createElement('h4');
             slotTitle.textContent = slot;
@@ -147,7 +155,8 @@ export class LoadoutBuilder {
 
                 const removeBtn = document.createElement('button');
                 removeBtn.className = 'remove-btn';
-                removeBtn.textContent = 'X';
+                removeBtn.textContent = '✕';
+                removeBtn.setAttribute('aria-label', `Remove ${slot}`);
                 removeBtn.addEventListener('click', () => this.removeItem(slot));
                 slotElement.appendChild(removeBtn);
             } else {
@@ -208,6 +217,8 @@ export class LoadoutBuilder {
         COMBAT_STAT_ORDER.forEach(stat => {
             const statBox = document.createElement('div');
             statBox.className = 'stat-box';
+            if (['ATK', 'MATK', 'DEF', 'MDEF'].includes(stat)) statBox.classList.add('primary');
+            else if (!totalStats[stat]) statBox.classList.add('zero');
             
             const nameLabel = document.createElement('strong');
             nameLabel.textContent = `${stat}:`;

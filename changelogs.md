@@ -4,6 +4,17 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v19] - 2026-12-21
+
+### Changed
+- New look with automatic dark mode and icon tabs.
+- Material filters are picked from a searchable list instead of six drop-downs.
+- Item details show total stats first; loadout hides zero stats behind "Show all".
+
+### Added
+- Search by name, result counts and materials in each result.
+- "Used in" list on items that other recipes call for.
+
 ## [v18] - 2026-12-21
 
 ### Fixed

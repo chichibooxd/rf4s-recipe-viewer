@@ -5,6 +5,7 @@
     </header>
 
     <div class="filter-bar">
+        <input id="name-search" type="search" placeholder="Search by name…" autocomplete="off" aria-label="Search by name">
         <select id="skill-filter" aria-label="Filter by skill">
             <option value="All">All Skills</option>
         </select>
@@ -18,10 +19,7 @@
         <button id="pick-cancel-btn" type="button">Cancel</button>
     </div>
 
-    <div class="matrix-container">
-        <p class="grid-hint">Recipes must contain all selected materials</p>
-        <div class="grid-2x3" id="input-grid" role="group" aria-label="Material filter grid"></div>
-    </div>
+    <div class="material-bar" id="input-grid" role="group" aria-label="Material filters"></div>
 
     <div id="results-container" aria-live="polite">
         <p id="results-status" class="results-empty" hidden></p>
@@ -31,15 +29,15 @@
 
 <div id="recipe-screen" class="screen">
     <header>
-        <button id="back-btn" type="button">⬅ Back</button>
+        <button id="back-btn" type="button">‹ Back</button>
         <h2 id="detail-title" class="screen-title" aria-live="polite">Recipe Details</h2>
         <button id="equip-btn" class="equip-btn" type="button">Equip</button>
     </header>
-    <div class="matrix-container">
-        <div class="grid-2x3" id="detail-grid" role="group" aria-label="Recipe material slots"></div>
+    <div class="screen-body">
+        <div class="grid-slots" id="detail-grid" role="group" aria-label="Recipe material slots"></div>
+        <div id="stats-container" class="stats-container"></div>
+        <div id="craft-planner-container"></div>
     </div>
-    <div id="craft-planner-container"></div>
-    <div id="stats-container" class="stats-container"></div>
 </div>
 
 <!-- Loadout Screen -->
@@ -47,16 +45,21 @@
     <header>
         <h2>Loadout Editor</h2>
     </header>
-    <div class="loadout-actions">
-        <button id="share-loadout-btn" type="button">Copy Code</button>
-        <button id="import-loadout-btn" type="button">Import</button>
-    </div>
-    <div id="loadout-slots" class="loadout-slots">
-        <!-- Slots will be injected here by JS -->
-    </div>
-    <div id="loadout-stats" class="loadout-stats">
-        <h3>Total Stats</h3>
-        <div id="loadout-stats-grid" class="stats-grid"></div>
+    <div class="screen-body">
+        <section class="card loadout-stats" id="loadout-stats">
+            <div class="section-head">
+                <h3>Total stats</h3>
+                <button id="stats-toggle" type="button" class="link-btn" aria-pressed="false">Show all</button>
+            </div>
+            <div id="loadout-stats-grid" class="stats-grid"></div>
+        </section>
+        <div id="loadout-slots" class="loadout-slots">
+            <!-- Slots will be injected here by JS -->
+        </div>
+        <div class="loadout-actions">
+            <button id="share-loadout-btn" type="button">Copy Code</button>
+            <button id="import-loadout-btn" type="button">Import</button>
+        </div>
     </div>
 </div>
 
@@ -76,6 +79,17 @@
 </div>
 
 <!-- Planner Screen -->
+<div id="picker" class="modal-overlay sheet" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <div class="section-head">
+            <h3 id="picker-title">Add a material</h3>
+            <button id="picker-close-btn" type="button" class="link-btn">Close</button>
+        </div>
+        <input id="picker-search" type="search" placeholder="Filter materials…" autocomplete="off" aria-label="Filter materials">
+        <ul id="picker-list"></ul>
+    </div>
+</div>
+
 <div id="planner-screen" class="screen">
     <header>
         <h2>Character Planner</h2>
@@ -108,7 +122,7 @@
 
 <!-- Bottom tab navigation -->
 <nav id="bottom-nav" aria-label="Main navigation">
-    <button id="tab-recipes" type="button" aria-current="page">Recipes</button>
-    <button id="tab-loadout" type="button">Loadout</button>
-    <button id="tab-planner" type="button">Planner</button>
+    <button id="tab-recipes" type="button" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 1h13M8 7h7M8 11h7"/></svg>Recipes</button>
+    <button id="tab-loadout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6z"/></svg>Loadout</button>
+    <button id="tab-planner" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Planner</button>
 </nav>
