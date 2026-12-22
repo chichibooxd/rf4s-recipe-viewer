@@ -2,7 +2,7 @@
 import { usesMaterials } from '../models/item-data.js';
 import { textSpan } from './stat-grid.js';
 
-export function createSearch(gameData, onChoose) {
+export function createSearch(gameData, onChoose, picker) {
     let selectedMaterials = [];
     let nameQuery = "";
     let selectedSkill = "All";
@@ -11,9 +11,6 @@ export function createSearch(gameData, onChoose) {
     const inputGrid = document.getElementById('input-grid');
     const recipeList = document.getElementById('recipe-list');
     const nameSearch = document.getElementById('name-search');
-    const picker = document.getElementById('picker');
-    const pickerSearch = document.getElementById('picker-search');
-    const pickerList = document.getElementById('picker-list');
     const skillFilter = document.getElementById('skill-filter');
     const subtypeFilter = document.getElementById('subtype-filter');
     const resultsStatus = document.getElementById('results-status');
@@ -104,33 +101,10 @@ export function createSearch(gameData, onChoose) {
     }
 
     function openPicker() {
-        pickerSearch.value = '';
-        renderPickerList();
-        picker.hidden = false;
-        pickerSearch.focus();
-    }
-
-    function closePicker() {
-        picker.hidden = true;
-    }
-
-    function renderPickerList() {
-        const query = pickerSearch.value.trim().toLowerCase();
-        const matches = availableMaterials().filter(name => name.toLowerCase().includes(query));
-        pickerList.replaceChildren();
-        matches.forEach(name => {
-            const row = document.createElement('li');
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = name;
-            button.addEventListener('click', () => {
-                selectedMaterials.push(name);
-                closePicker();
-                renderMaterialBar();
-                filterRecipes();
-            });
-            row.appendChild(button);
-            pickerList.appendChild(row);
+        picker.open('Add a material', availableMaterials(), name => {
+            selectedMaterials.push(name);
+            renderMaterialBar();
+            filterRecipes();
         });
     }
 
@@ -247,10 +221,6 @@ export function createSearch(gameData, onChoose) {
         nameQuery = nameSearch.value.trim().toLowerCase();
         filterRecipes();
     });
-    pickerSearch.addEventListener('input', renderPickerList);
-    document.getElementById('picker-close-btn').addEventListener('click', closePicker);
-    picker.addEventListener('click', (e) => { if (e.target === picker) closePicker(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePicker(); });
     recipeList.addEventListener('click', chooseFrom);
     recipeList.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -259,5 +229,5 @@ export function createSearch(gameData, onChoose) {
     });
     filterRecipes();
 
-    return { reset, showSlot, closePicker };
+    return { reset, showSlot };
 }

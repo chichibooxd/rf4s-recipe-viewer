@@ -78,6 +78,21 @@ other gear:          DEF  6/M 5  15/12  36/28  180/170  350/350
 - **Sources:** game code; the tiers match Kirbye2006 §6 and NeoZephyre §II.
 - **Implementation:** `totalLevelUsed`, `tluBonus` in `js/models/craft-calculator.js`.
 
+### 1.5 Upgrades
+
+```
+level      +1 per upgrade, up to 10
+value      = upgrades already done + (material level − 1) + material difficulty (over 100 → 99)
+RP cost    = 2 × value, plus (value − skill) × difficulty × 4 if value > skill; 10…99999
+TLU gain   = (material level − 1), halved below skill 30 and again below 50, then + 1
+TRU gain   = material rarity, halved below skill 50
+stats      = n-th repeat of a material gives 1/2ⁿ
+             Double / 10-Fold Steel repeat the previous material ×2 / ×8 (2nd upgrade on, once each)
+             Object X reverses its own and later effects until a second one or a steel
+```
+
+- **Source:** game code. **Implementation:** `js/models/upgrade.js`.
+
 ---
 
 ## 2. Cooking & Medicine (Recipe Detail)
@@ -209,4 +224,4 @@ clamped to 10…99999
 
 - In-game, a recipe with 4+ materials promotes some of them to inherited slots at random
   (weighted by item ID); the app counts only items the player adds.
-- Upgrading (steel multipliers, halving of repeated materials) is not modelled.
+- The Upgrade Planner does not model when an upgrade fails, or elements changed by upgrades.

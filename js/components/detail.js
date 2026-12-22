@@ -9,7 +9,7 @@ import { slotRecipe, craftingSkill, extraItems, rpCostText } from './recipe-cont
 import { textSpan, renderStatSection, appendStatNote } from './stat-grid.js';
 import { renderCraftPlanner } from './craft-planner.js';
 
-export function createDetail(context, { openDetail, startPick }) {
+export function createDetail(context, { openDetail, startPick, showUpgradePlanner }) {
     const { gameData, recipeById, recipeByName, loadoutBuilder } = context;
     const detailGrid = document.getElementById('detail-grid');
     const detailTitle = document.getElementById('detail-title');
@@ -140,10 +140,17 @@ export function createDetail(context, { openDetail, startPick }) {
         }
 
         renderStats(item, isEquipment);
-        renderCraftPlanner(context, item, isEquipment, isWeapon, () => {
+        // Each planner saves to the item and refreshes the stats above; the
+        // upgrade totals also depend on what the Crafting Planner holds
+        const changed = () => {
             loadoutBuilder.persist(); // the item may be equipped
             renderStats(item, isEquipment);
+        };
+        renderCraftPlanner(context, item, isEquipment, isWeapon, () => {
+            changed();
+            showUpgradePlanner(item, isEquipment, changed);
         });
+        showUpgradePlanner(item, isEquipment, changed);
 
         if (loadoutBuilder && isEquipment) {
             equipBtn.style.display = 'inline-block';
@@ -213,7 +220,7 @@ export function createDetail(context, { openDetail, startPick }) {
     // + the total level and total rarity bonuses.
     function renderEquipmentStats(item, recipe) {
         const stats = equipmentStats(item, { recipeByName, recipeById, skillLevel: craftingSkill(recipe) });
-        const changed = stats.override || Object.keys(stats.inherited).length > 0 ||
+        const changed = stats.override || stats.upgrades.length > 0 || Object.keys(stats.inherited).length > 0 ||
             Object.keys(stats.levelBonus).length > 0 || Object.keys(stats.rarityBonus).length > 0;
 
         if (changed && Object.keys(stats.total).length > 0) {
@@ -260,6 +267,10 @@ export function createDetail(context, { openDetail, startPick }) {
                 appendStatNote(noteGrid, 'In-game only 3 extra items impart their effects — further inherited items are not counted.');
                 statsContainer.appendChild(noteGrid);
             }
+        }
+
+        if (stats.upgrades.length > 0) {
+            renderStatSection(statsContainer, 'Upgrade Effects', stats.upgradeEffects, '', 'upgrade');
         }
 
         // What this item contributes when used as a material in another item

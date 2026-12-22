@@ -4,6 +4,12 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v24] - 2026-12-22
+
+### Added
+- Upgrade Planner on equipment: up to 9 materials, the RP cost of each step and the
+  resulting stats, with repeat halving, Double and 10-Fold Steel, and Object X.
+
 ## [v23] - 2026-12-22
 
 ### Added

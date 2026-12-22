@@ -169,7 +169,7 @@ const IDS = ['input-grid', 'recipe-list', 'detail-grid', 'detail-title', 'back-b
     'share-loadout-btn', 'import-loadout-btn', 'code-modal', 'code-textarea', 'code-modal-status',
     'code-modal-title', 'code-copy-btn', 'code-import-btn', 'code-close-btn',
     'planner-skills', 'planner-stats', 'planner-level',
-    'craft-planner-container'];
+    'craft-planner-container', 'upgrade-planner-container', 'picker-title'];
 IDS.forEach(id => { if (!byId[id]) byId[id] = makeEl('div'); });
 byId['pick-banner'].hidden = true; // ui.html starts with hidden attribute
 byId['results-status'].hidden = true;

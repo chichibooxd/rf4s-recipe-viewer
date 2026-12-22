@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { CustomItem, inheritedStats, extraItemEffects, slotUpgradeStats, sumStats } from './js/models/custom-item.js';
+import { combineEffects, upgradeRpCost, upgradeTotals } from './js/models/upgrade.js';
 import { totalLevelUsed, totalRarityUsed, tluBonus, truBonus, craftRpCost, dishLevel, scaleUseStats, isSpoiled } from './js/models/craft-calculator.js';
 
 function runTests() {
@@ -109,6 +110,26 @@ function runTests() {
     assert.deepStrictEqual(junk.craft, { levels: { 0: 10 }, skill: 1 });
     crafted.setSlot(0, 'Gold');
     assert.strictEqual(crafted.level(0), 1);
+
+    // Upgrades: repeats halve, steels repeat from the second upgrade, Object X
+    const iron = { name: 'Iron', stats: { DEF: 8 } };
+    const named = name => ({ name, stats: {} });
+    assert.deepStrictEqual(combineEffects([], [iron, iron, iron]), { DEF: 14 }); // 8 + 4 + 2
+    assert.deepStrictEqual(combineEffects([iron, iron], [iron]), { DEF: 24 }); // inherited do not halve
+    assert.deepStrictEqual(combineEffects([], [iron, named('10-Fold Steel')]), { DEF: 72 });
+    assert.deepStrictEqual(combineEffects([iron], [named('10-Fold Steel')]), { DEF: 8 }); // first upgrade
+    assert.deepStrictEqual(combineEffects([], [named('Object X'), iron]), { DEF: -8 });
+    assert.deepStrictEqual(combineEffects([], [named('Object X'), iron, named('Double Steel'), iron]), { DEF: 12 }); // -8 + 16 + 4
+    assert.strictEqual(upgradeRpCost({ upgradesDone: 0, materialLevel: 1, difficulty: 2, skillLevel: 50 }), 10);
+    assert.strictEqual(upgradeRpCost({ upgradesDone: 3, materialLevel: 10, difficulty: 20, skillLevel: 10 }), 64 + 22 * 80);
+    assert.deepStrictEqual(upgradeTotals({ materialLevel: 10, rarity: 13, skillLevel: 50 }), { tlu: 10, tru: 13 });
+    assert.deepStrictEqual(upgradeTotals({ materialLevel: 10, rarity: 13, skillLevel: 20 }), { tlu: 3, tru: 6 });
+
+    const upgraded = new CustomItem(appData.recipes[0]);
+    for (let i = 0; i < 12; i++) upgraded.addUpgrade('Iron', 99);
+    assert.strictEqual(upgraded.upgrades.length, 9);
+    assert.strictEqual(upgraded.upgrades[0].level, 10);
+    assert.deepStrictEqual(CustomItem.fromJSON(upgraded.toJSON(), appData).upgrades, upgraded.upgrades);
 
     // Test 8: skill level reduces the stored totals
     assert.strictEqual(totalLevelUsed([10, 10, 10, 3], 50), 33);

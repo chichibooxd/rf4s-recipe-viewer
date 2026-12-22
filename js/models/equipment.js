@@ -1,6 +1,7 @@
 // The stats of one piece of equipment, from its materials and what the player
 // entered about crafting it. Shared by the detail screen, planner and loadout.
-import { CustomItem, sumStats, inheritedStats } from './custom-item.js';
+import { CustomItem, sumStats, inheritedStats, materialEntry } from './custom-item.js';
+import { combineEffects, upgradeRpCost, upgradeTotals } from './upgrade.js';
 import { totalLevelUsed, totalRarityUsed, tluBonus, truBonus } from './craft-calculator.js';
 
 export function equipmentStats(item, { recipeByName, recipeById, skillLevel }) {
@@ -14,8 +15,28 @@ export function equipmentStats(item, { recipeByName, recipeById, skillLevel }) {
     });
 
     const inherited = inheritedStats(item, recipeByName);
-    const tlu = totalLevelUsed(filled.map(index => item.level(index)), skill);
-    const tru = totalRarityUsed(used.map(material => material?.rarity || 0), skill);
+    let tlu = totalLevelUsed(filled.map(index => item.level(index)), skill);
+    let tru = totalRarityUsed(used.map(material => material?.rarity || 0), skill);
+    const upgrades = item.upgrades.map(({ name, level }, index) => {
+        const material = recipeByName.get(name);
+        const gain = upgradeTotals({ materialLevel: level, rarity: material?.rarity || 0, skillLevel: skill });
+        tlu += gain.tlu;
+        tru += gain.tru;
+        return {
+            name,
+            level,
+            levelAfter: index + 2,
+            cost: upgradeRpCost({
+                upgradesDone: index, materialLevel: level,
+                difficulty: material?.difficulty || 0, skillLevel: skill
+            })
+        };
+    });
+    const effects = combineEffects(inherited.materials,
+        item.upgrades.map(({ name }) => materialEntry(name, recipeByName)));
+    const upgradeEffects = Object.fromEntries(Object.entries(effects)
+        .map(([stat, value]) => [stat, value - (inherited.stats[stat] || 0)])
+        .filter(([, value]) => value !== 0));
     const levelBonus = tluBonus(tlu, recipe.itemId);
     const rarityBonus = truBonus(tru, recipe.itemId);
 
@@ -35,7 +56,9 @@ export function equipmentStats(item, { recipeByName, recipeById, skillLevel }) {
         tru,
         levelBonus,
         rarityBonus,
-        total: sumStats(baseStats, inherited.stats, levelBonus, rarityBonus)
+        upgrades,
+        upgradeEffects,
+        total: sumStats(baseStats, effects, levelBonus, rarityBonus)
     };
 }
 

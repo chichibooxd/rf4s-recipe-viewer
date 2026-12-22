@@ -141,6 +141,9 @@ export class LoadoutBuilder {
                         }
                     });
                 }
+                if (item.upgrades.length > 0) {
+                    materialInfo.push(`Lv.${item.upgrades.length + 1}`);
+                }
                 if (inheritedNames.length > 0) {
                     materialInfo.push(`Inherits: ${inheritedNames.join(', ')}`);
                 }

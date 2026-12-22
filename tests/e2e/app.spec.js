@@ -68,7 +68,7 @@ test('inherit an item into an empty slot', async ({ page }) => {
 
 test('crafting planner updates its totals', async ({ page }) => {
     await openRecipe(page, 'Steel Edge');
-    await page.getByText('Crafting Planner').click();
+    await page.locator('summary', { hasText: 'Crafting Planner' }).click();
     await page.getByRole('spinbutton', { name: 'Forging crafting level' }).fill('50');
     await page.getByRole('spinbutton', { name: 'Forging crafting level' }).blur();
     await expect(page.locator('.craft-planner-results')).toContainText('Crafting costs');
@@ -100,7 +100,7 @@ test('crafting inputs are saved with the equipped item', async ({ page }) => {
     await openRecipe(page, 'Steel Edge');
     await page.getByRole('button', { name: 'Equip' }).click();
     await page.locator('#loadout-slots .loadout-slot', { hasText: 'Steel Edge' }).click();
-    await page.getByText('Crafting Planner').click();
+    await page.locator('summary', { hasText: 'Crafting Planner' }).click();
     const skill = page.getByRole('spinbutton', { name: 'Forging crafting level' });
     await skill.fill('50');
     await skill.blur();
@@ -128,6 +128,26 @@ test('a loadout code from an older version still imports', async ({ page }) => {
     await page.locator('#code-textarea').fill(code);
     await page.locator('#code-import-btn').click();
     await expect(page.locator('#loadout-stats-grid')).toContainText('ATK: 58');
+});
+
+test('plan upgrades and keep them with the item', async ({ page }) => {
+    await openRecipe(page, 'Steel Edge');
+    await page.getByRole('button', { name: 'Equip' }).click();
+    await page.locator('#loadout-slots .loadout-slot', { hasText: 'Steel Edge' }).click();
+    await page.locator('summary', { hasText: 'Upgrade Planner' }).click();
+    for (let i = 0; i < 2; i++) {
+        await page.getByRole('button', { name: '+ Upgrade material' }).click();
+        await page.getByRole('searchbox', { name: 'Filter materials' }).fill('Iron');
+        await page.locator('#picker-list button', { hasText: /^Iron$/ }).click();
+    }
+    await expect(page.locator('.upgrade-row')).toHaveCount(2);
+    await expect(page.locator('.upgrade-results')).toContainText('Stats at Lv.3');
+    await expect(page.locator('#stats-container')).toContainText('Upgrade Effects');
+    await expectNoSidewaysScroll(page);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Loadout' }).click();
+    await expect(page.locator('#loadout-slots')).toContainText('Lv.3');
 });
 
 test('character planner computes stats', async ({ page }) => {

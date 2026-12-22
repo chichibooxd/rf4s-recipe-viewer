@@ -1,3 +1,5 @@
+import { combineEffects, MAX_UPGRADES } from './upgrade.js';
+
 export class CustomItem {
     constructor(baseRecipe) {
         this.baseRecipe = baseRecipe;
@@ -11,6 +13,7 @@ export class CustomItem {
         // fields are stored: levels and extras (by slot), skill, element,
         // override (recipe id), lightOre, learned, madeBefore
         this.craft = {};
+        this.upgrades = []; // { name, level }, in the order applied
         for (let i = 0; i < (baseRecipe.materials || []).length; i++) {
             if (i < 6) this.slots[i] = baseRecipe.materials[i];
         }
@@ -49,6 +52,18 @@ export class CustomItem {
         delete this.craft.extras?.[index];
     }
 
+    addUpgrade(name, level = 1) {
+        if (this.upgrades.length < MAX_UPGRADES) this.upgrades.push({ name, level: clamp(level, 1, 10) });
+    }
+
+    setUpgradeLevel(index, level) {
+        if (this.upgrades[index]) this.upgrades[index].level = clamp(level, 1, 10);
+    }
+
+    removeUpgrade(index) {
+        this.upgrades.splice(index, 1);
+    }
+
     // Put the recipe's default material back into a slot
     clearSlot(index) {
         this.slots[index] = this.baseRecipe.materials[index] ?? null;
@@ -68,6 +83,7 @@ export class CustomItem {
         const craft = JSON.parse(JSON.stringify(this.craft));
         return {
             ...(Object.keys(craft).length > 0 ? { craft } : {}),
+            ...(this.upgrades.length > 0 ? { upgrades: this.upgrades.map(upgrade => ({ ...upgrade })) } : {}),
             id: this.baseRecipe.id,
             slots: this.slots.map(slot => {
                 if (slot instanceof CustomItem) return slot.toJSON();
@@ -102,6 +118,9 @@ export class CustomItem {
             }
         }
         customItem.craft = readCraft(json.craft);
+        (Array.isArray(json.upgrades) ? json.upgrades : [])
+            .filter(upgrade => upgrade && typeof upgrade.name === 'string')
+            .forEach(upgrade => customItem.addUpgrade(upgrade.name, upgrade.level));
         return customItem;
     }
 }
@@ -144,23 +163,17 @@ export function slotUpgradeStats(slot, recipeByName) {
     return null;
 }
 
-function slotName(slot) {
-    return slot instanceof CustomItem ? slot.baseRecipe.name : slot;
+// An item used as a material, with the effect it gives
+export function materialEntry(slot, recipeByName) {
+    return {
+        name: slot instanceof CustomItem ? slot.baseRecipe.name : slot,
+        stats: slotUpgradeStats(slot, recipeByName)
+    };
 }
 
-// Combined effect of extra items, in slot order. Object X reverses its own and
-// later effects until a second one. Steels only repeat effects as upgrades, so
-// an inherited steel adds nothing beyond its own stats.
+// Combined effect of inherited items, in slot order
 export function extraItemEffects(slots, recipeByName) {
-    const totals = {};
-    let sign = 1;
-    slots.forEach(slot => {
-        if (slotName(slot) === 'Object X') sign = -sign;
-        Object.entries(slotUpgradeStats(slot, recipeByName) || {}).forEach(([stat, val]) => {
-            totals[stat] = (totals[stat] || 0) + val * sign;
-        });
-    });
-    return totals;
+    return combineEffects(slots.map(slot => materialEntry(slot, recipeByName)));
 }
 
 // Sum of upgrade stats from the player-inherited slots only.
@@ -170,7 +183,11 @@ export function inheritedStats(item, recipeByName, maxExtra = 3) {
     const extras = item.slots
         .filter((slot, i) => slot != null && item.isExtra(i))
         .slice(0, maxExtra);
-    return { stats: extraItemEffects(extras, recipeByName), count: extras.length };
+    return {
+        stats: extraItemEffects(extras, recipeByName),
+        count: extras.length,
+        materials: extras.map(slot => materialEntry(slot, recipeByName))
+    };
 }
 
 // Sum numeric stat maps into a single stat map.

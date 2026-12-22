@@ -1,6 +1,8 @@
 // Loads the data and connects the router, search, detail and loadout
 import { LoadoutBuilder } from './loadout-builder.js';
 import { createSearch } from './search.js';
+import { createPicker } from './picker.js';
+import { createUpgradePlanner } from './upgrade-planner.js';
 import { createDetail } from './detail.js';
 import { initPlanner } from './planner.js';
 import { createRouter } from '../router.js';
@@ -46,8 +48,11 @@ export async function initRecipeViewer() {
         (path) => navigateTo(path)
     );
 
-    const search = createSearch(gameData, chooseRecipe);
-    const showRecipeDetail = createDetail({ gameData, recipeById, recipeByName, loadoutBuilder }, {
+    const picker = createPicker();
+    const search = createSearch(gameData, chooseRecipe, picker);
+    const context = { gameData, recipeById, recipeByName, loadoutBuilder };
+    const showRecipeDetail = createDetail(context, {
+        showUpgradePlanner: createUpgradePlanner(context, picker),
         openDetail,
         startPick(item, slotIndex) {
             setPickMode({ targetItem: item, slotIndex });
@@ -56,7 +61,7 @@ export async function initRecipeViewer() {
     });
 
     function onRoute(route, previousRoute) {
-        search.closePicker();
+        picker.close();
 
         // Pick mode never survives navigation away from the search screen
         if (route.screen !== 'search') {
