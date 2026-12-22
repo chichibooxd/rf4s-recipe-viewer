@@ -4,6 +4,11 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v27] - 2026-12-22
+
+### Changed
+- New app icon showing forging, crafting, chemistry and cooking.
+
 ## [v26] - 2026-12-22
 
 ### Added

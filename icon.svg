@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#2f6f4f"/>
+  <g fill="#fffdf8">
+    <rect x="96" y="96" width="152" height="152" rx="30"/>
+    <rect x="264" y="96" width="152" height="152" rx="30"/>
+    <rect x="96" y="264" width="152" height="152" rx="30"/>
+    <rect x="264" y="264" width="152" height="152" rx="30"/>
+  </g>
+  <!-- Forging: sword -->
+  <g transform="translate(172 172) rotate(45)">
+    <path d="M0-66 13-48V22h-26v-70z" fill="#8fa3ad"/>
+    <rect x="-30" y="22" width="60" height="13" rx="6" fill="#c9962f"/>
+    <rect x="-8" y="35" width="16" height="26" fill="#7a4f2a"/>
+    <circle cy="64" r="10" fill="#c9962f"/>
+  </g>
+  <!-- Crafting: ring with a gem -->
+  <g transform="translate(340 172)">
+    <circle cy="16" r="36" fill="none" stroke="#c9962f" stroke-width="17"/>
+    <path d="M-28-34-13-54h26l15 20L0-4z" fill="#3f8fc4"/>
+  </g>
+  <!-- Chemistry: potion flask -->
+  <g transform="translate(172 340)">
+    <path d="M-15-46h30v30L44 33Q54 54 31 54h-62Q-54 54-44 33L-15-16z" fill="#cfe3d8"/>
+    <path d="M-30 8h60L44 33Q54 54 31 54h-62Q-54 54-44 33z" fill="#c2557a"/>
+    <rect x="-21" y="-58" width="42" height="14" rx="6" fill="#7a4f2a"/>
+  </g>
+  <!-- Cooking: pot -->
+  <g transform="translate(340 340)">
+    <path d="M-48-8h96v34q0 28-28 28h-40q-28 0-28-28z" fill="#d2642c"/>
+    <rect x="-62" y="2" width="124" height="13" rx="6" fill="#a8481c"/>
+    <rect x="-52" y="-20" width="104" height="15" rx="7" fill="#a8481c"/>
+    <g fill="none" stroke="#8fa3ad" stroke-width="9" stroke-linecap="round">
+      <path d="M-18-32q-10-11 0-23"/>
+      <path d="M14-32q-10-11 0-23"/>
+    </g>
+  </g>
+</svg>
