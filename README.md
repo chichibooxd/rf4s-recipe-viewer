@@ -1,7 +1,8 @@
 # rf4s-recipe-viewer
 
 Offline-capable recipe lookup for Rune Factory 4 Special: crafting, forging, chemistry, and
-cooking recipes with an inheritance-aware loadout editor. Vanilla JS PWA — no frameworks.
+cooking recipes with where to get each item, craft and upgrade planners, and saved
+loadouts with character totals. Vanilla JS PWA — no frameworks.
 
 - **Specifications:** [specs.md](specs.md)
 - **Implementation details:** [implementation.md](implementation.md)

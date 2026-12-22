@@ -4,6 +4,12 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v26] - 2026-12-22
+
+### Added
+- "Where to get it" on item pages: monster drops and produce, crops, fishing, prices,
+  and who likes or dislikes the item.
+
 ## [v25] - 2026-12-22
 
 ### Added

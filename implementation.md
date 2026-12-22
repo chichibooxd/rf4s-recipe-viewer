@@ -29,6 +29,7 @@
 │   │   ├── craft-planner.js   # Crafting planner section
 │   │   ├── upgrade-planner.js # Upgrade planner section
 │   │   ├── picker.js          # Searchable material sheet
+│   │   ├── item-sources.js    # Where to get it section
 │   │   ├── recipe-context.js  # Helpers shared by detail and planner
 │   │   ├── stat-grid.js       # Stat section DOM helpers
 │   │   ├── loadout-builder.js # Loadout Editor: slots, totals, share/import modal
@@ -37,6 +38,7 @@
 │   │   ├── game-data.js       # Decodes data.json into recipes and items
 │   │   ├── game-tables.js     # Per-item values read from the game
 │   │   ├── upgrade.js         # Upgrade costs and material effects
+│   │   ├── sources.js         # Where to get each item
 │   │   ├── equipment.js       # Equipment totals shared by detail, planner, loadout
 │   │   ├── custom-item.js     # Model for custom crafting inheritance trees + stat helpers
 │   │   └── craft-calculator.js # Crafting and cooking formulas, stones, cores

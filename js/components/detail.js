@@ -9,7 +9,7 @@ import { slotRecipe, craftingSkill, extraItems, rpCostText } from './recipe-cont
 import { textSpan, renderStatSection, appendStatNote } from './stat-grid.js';
 import { renderCraftPlanner } from './craft-planner.js';
 
-export function createDetail(context, { openDetail, startPick, showUpgradePlanner }) {
+export function createDetail(context, { openDetail, startPick, showUpgradePlanner, showItemSources }) {
     const { gameData, recipeById, recipeByName, loadoutBuilder } = context;
     const detailGrid = document.getElementById('detail-grid');
     const detailTitle = document.getElementById('detail-title');
@@ -151,6 +151,7 @@ export function createDetail(context, { openDetail, startPick, showUpgradePlanne
             showUpgradePlanner(item, isEquipment, changed);
         });
         showUpgradePlanner(item, isEquipment, changed);
+        showItemSources(item.baseRecipe);
 
         if (loadoutBuilder && isEquipment) {
             equipBtn.style.display = 'inline-block';

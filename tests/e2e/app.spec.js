@@ -187,6 +187,14 @@ test('a loadout saved by an older version is kept', async ({ page }) => {
     await expect(page.locator('#loadout-slots')).toContainText('Steel Edge');
 });
 
+test('show where to get an item', async ({ page }) => {
+    await openRecipe(page, 'Glue');
+    const section = page.locator('#sources-container');
+    await expect(section).toContainText('Dropped by');
+    await expect(section).toContainText('Orc (Lv.2)');
+    await expectNoSidewaysScroll(page);
+});
+
 test('character planner computes stats', async ({ page }) => {
     await page.getByRole('button', { name: 'Planner' }).click();
     await page.getByText('Other Skills').click();

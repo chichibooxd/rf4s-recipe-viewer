@@ -2,6 +2,8 @@
 import { LoadoutBuilder } from './loadout-builder.js';
 import { createSearch } from './search.js';
 import { createPicker } from './picker.js';
+import { createItemSources } from './item-sources.js';
+import { buildSources } from '../models/sources.js';
 import { createUpgradePlanner } from './upgrade-planner.js';
 import { createDetail } from './detail.js';
 import { initPlanner } from './planner.js';
@@ -53,6 +55,7 @@ export async function initRecipeViewer() {
     const context = { gameData, recipeById, recipeByName, loadoutBuilder };
     const showRecipeDetail = createDetail(context, {
         showUpgradePlanner: createUpgradePlanner(context, picker),
+        showItemSources: createItemSources(buildSources(rawData)),
         openDetail,
         startPick(item, slotIndex) {
             setPickMode({ targetItem: item, slotIndex });
