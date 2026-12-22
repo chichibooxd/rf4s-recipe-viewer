@@ -180,7 +180,7 @@ input[type="search"], input[type="number"], select, textarea {
 .link-btn { background: none; border: none; color: var(--accent-text); font-size: 13px; font-weight: 600; padding: 4px; }
 .loadout-stats { margin: 12px 12px 0; padding: 12px; }
 .loadout-stats .section-head { margin-bottom: 8px; }
-#loadout-stats-grid .stat-box { background: var(--surface); }
+#loadout-stats-grid .stat-box, #character-stats-grid .stat-box { background: var(--surface); }
 #loadout-stats-grid .primary { background: var(--accent-soft); border-color: transparent; font-size: 17px; font-weight: 700; }
 #loadout-stats-grid:not(.show-all) .zero { display: none; }
 .loadout-slots { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -199,6 +199,11 @@ input[type="search"], input[type="number"], select, textarea {
     background: var(--surface); color: var(--danger);
 }
 .slot-upgrade-info { font-size: 12px; color: var(--inherit); margin-top: 3px; }
+.loadout-picker { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 12px 0; }
+.loadout-picker select, .loadout-picker input { flex: 1 1 40%; min-width: 0; padding: 8px 10px; background: var(--card); color: inherit; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.loadout-picker button { flex: 1 1 40%; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; font-weight: 600; }
+.character-stats { margin-top: 0; margin-bottom: 12px; }
+#character-stats-grid { grid-template-columns: repeat(3, 1fr); }
 .loadout-actions { display: flex; gap: 8px; padding: 0 12px 16px; }
 .loadout-actions button, .modal-actions button {
     flex: 1; padding: 11px; background: var(--card); border: 1px solid var(--line);

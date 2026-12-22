@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rf4-recipes-v24';
+const CACHE_NAME = 'rf4-recipes-v25';
 const ASSETS = [
   './',
   'index.html',

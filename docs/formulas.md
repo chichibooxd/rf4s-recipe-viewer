@@ -93,6 +93,21 @@ stats      = n-th repeat of a material gives 1/2ⁿ
 
 - **Source:** game code. **Implementation:** `js/models/upgrade.js`.
 
+### 1.6 Character and gear together
+
+```
+STR/INT/VIT = character + gear
+ATK   = STR + gear ATK          M.ATK = INT + gear M.ATK
+DEF   = floor(VIT / 2) + gear DEF   (M.DEF likewise)
+
+shield ATK, M.ATK, DEF, M.DEF, STR, INT, VIT:
+    × 1/2   with a long sword, spear, hammer, axe or staff
+    × 0     with dual blades or fists, or × 1/2 if the shield has a dragon scale
+```
+
+- **Source:** game code. **Implementation:** `characterTotals`, `shieldStats` in
+  `js/models/equipment.js`.
+
 ---
 
 ## 2. Cooking & Medicine (Recipe Detail)

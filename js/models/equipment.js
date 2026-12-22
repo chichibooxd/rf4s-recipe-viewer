@@ -62,6 +62,47 @@ export function equipmentStats(item, { recipeByName, recipeById, skillLevel }) {
     };
 }
 
+// The stats a weapon scales on the shield held with it
+const HELD_STATS = ['ATK', 'MATK', 'DEF', 'MDEF', 'STR', 'INT', 'VIT'];
+const TWO_HANDED = ['Long Sword', 'Spear', 'Hammer', 'Axe', 'Staff'];
+const NEEDS_BOTH_HANDS = ['Dual Blade', 'Fist'];
+const isScale = name => !!name && name.endsWith(' Scale');
+
+// What a shield gives alongside the equipped weapon: half with a two-handed
+// weapon or staff, nothing with dual blades or fists unless it was made or
+// upgraded with a dragon scale, and then half
+export function shieldStats(stats, weapon, shield) {
+    const subtype = weapon?.baseRecipe.subtype;
+    let share = 1;
+    if (TWO_HANDED.includes(subtype)) share = 0.5;
+    if (NEEDS_BOTH_HANDS.includes(subtype)) {
+        const scaled = shield.upgrades.some(upgrade => isScale(upgrade.name)) ||
+            shield.slots.some((slot, i) => typeof slot === 'string' && shield.isExtra(i) && isScale(slot));
+        share = scaled ? 0.5 : 0;
+    }
+    return Object.fromEntries(Object.entries(stats).map(([stat, value]) =>
+        [stat, HELD_STATS.includes(stat) ? Math.floor(value * share) : value]));
+}
+
+// Character and gear together. Gear STR, INT and VIT raise the combat stats too.
+export function characterTotals(character, gear) {
+    const add = stat => (character[stat.toLowerCase()] || 0) + (gear[stat] || 0);
+    const str = add('STR');
+    const int = add('INT');
+    const vit = add('VIT');
+    return {
+        HP: character.hp,
+        RP: character.rp,
+        STR: str,
+        INT: int,
+        VIT: vit,
+        ATK: str + (gear.ATK || 0),
+        MATK: int + (gear.MATK || 0),
+        DEF: Math.floor(vit / 2) + (gear.DEF || 0),
+        MDEF: Math.floor(vit / 2) + (gear.MDEF || 0)
+    };
+}
+
 export function bonusText(bonus) {
     return Object.entries(bonus).map(([stat, value]) => `+${value} ${stat}`).join(', ');
 }

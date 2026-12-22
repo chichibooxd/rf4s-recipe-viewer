@@ -1,6 +1,6 @@
 import { CustomItem, sumStats } from '../models/custom-item.js';
-import { getSkillLevel } from './planner.js';
-import { equipmentStats, bonusText } from '../models/equipment.js';
+import { getSkillLevel, getPlannerStats } from './planner.js';
+import { equipmentStats, bonusText, shieldStats, characterTotals } from '../models/equipment.js';
 import { attachStatInfo, formatStat, COMBAT_STAT_ORDER } from '../utils/stat-info.js';
 
 export class LoadoutBuilder {
@@ -25,8 +25,12 @@ export class LoadoutBuilder {
             'Dual Blade', 'Fist', 'Staff', 'Tool'
         ];
 
+        // Named loadouts; this.slots holds the items of the active one
+        this.loadouts = [{ name: 'Loadout 1', data: {} }];
+        this.active = 0;
+
         this.initUI();
-        this.restoreLoadout();
+        this.restoreLoadouts();
     }
 
     initUI() {
@@ -38,6 +42,15 @@ export class LoadoutBuilder {
         document.getElementById('code-copy-btn').addEventListener('click', () => this.copyFromModal());
         document.getElementById('code-import-btn').addEventListener('click', () => this.importFromModal());
         document.getElementById('code-close-btn').addEventListener('click', () => this.closeModal());
+
+        this.characterGrid = document.getElementById('character-stats-grid');
+        this.loadoutSelect = document.getElementById('loadout-select');
+        this.nameInput = document.getElementById('loadout-name');
+        this.deleteButton = document.getElementById('loadout-delete-btn');
+        this.loadoutSelect.addEventListener('change', () => this.switchTo(Number(this.loadoutSelect.value)));
+        this.nameInput.addEventListener('change', () => this.rename(this.nameInput.value));
+        document.getElementById('loadout-new-btn').addEventListener('click', () => this.addLoadout());
+        this.deleteButton.addEventListener('click', () => this.requestDelete());
 
         const toggle = document.getElementById('stats-toggle');
         toggle.addEventListener('click', () => {
@@ -53,6 +66,7 @@ export class LoadoutBuilder {
 
     // Re-render slots and totals (called whenever the loadout screen is shown)
     refresh() {
+        this.renderPicker();
         this.renderSlots();
         this.renderStats();
     }
@@ -89,26 +103,92 @@ export class LoadoutBuilder {
     // --- localStorage persistence (survives service-worker cache updates) ---
 
     persist() {
+        this.loadouts[this.active].data = this.toData();
         try {
-            const data = {};
-            for (const slot in this.slots) {
-                if (this.slots[slot]) data[slot] = this.slots[slot].toJSON();
-            }
-            localStorage.setItem('rf4-loadout', JSON.stringify(data));
+            localStorage.setItem('rf4-loadouts', JSON.stringify({ active: this.active, loadouts: this.loadouts }));
         } catch (e) { /* storage unavailable */ }
     }
 
-    restoreLoadout() {
+    restoreLoadouts() {
         try {
-            const saved = JSON.parse(localStorage.getItem('rf4-loadout') || 'null');
-            if (!saved) return;
-            for (const slot in this.slots) {
-                if (saved[slot]) {
-                    this.slots[slot] = CustomItem.fromJSON(saved[slot], this.gameData);
-                }
+            const saved = JSON.parse(localStorage.getItem('rf4-loadouts') || 'null');
+            const valid = (saved?.loadouts || []).filter(loadout => loadout && typeof loadout.name === 'string');
+            if (valid.length > 0) {
+                this.loadouts = valid;
+                this.active = valid[saved.active] ? saved.active : 0;
+            } else {
+                // Before there were several loadouts, the only one was stored here
+                const single = JSON.parse(localStorage.getItem('rf4-loadout') || 'null');
+                if (single) this.loadouts[0].data = single;
             }
-            this.refresh();
+            this.fromData(this.loadouts[this.active].data);
         } catch (e) { /* storage unavailable or corrupt data */ }
+        this.refresh();
+    }
+
+    // The equipped items as plain data, as saved and shared
+    toData() {
+        const data = {};
+        for (const slot in this.slots) {
+            if (this.slots[slot]) data[slot] = this.slots[slot].toJSON();
+        }
+        return data;
+    }
+
+    fromData(data) {
+        for (const slot in this.slots) {
+            this.slots[slot] = data?.[slot] ? CustomItem.fromJSON(data[slot], this.gameData) : null;
+        }
+    }
+
+    switchTo(index) {
+        if (!this.loadouts[index]) return;
+        this.persist();
+        this.active = index;
+        this.fromData(this.loadouts[index].data);
+        this.persist();
+        this.refresh();
+    }
+
+    addLoadout() {
+        this.persist();
+        this.loadouts.push({ name: `Loadout ${this.loadouts.length + 1}`, data: {} });
+        this.switchTo(this.loadouts.length - 1);
+    }
+
+    rename(name) {
+        if (name.trim()) this.loadouts[this.active].name = name.trim().slice(0, 40);
+        this.persist();
+        this.renderPicker();
+    }
+
+    // Deleting takes a second tap; the last loadout is emptied instead
+    requestDelete() {
+        if (!this.confirmingDelete) {
+            this.confirmingDelete = true;
+            this.deleteButton.textContent = 'Tap again to delete';
+            return;
+        }
+        this.loadouts.splice(this.active, 1);
+        if (this.loadouts.length === 0) this.loadouts.push({ name: 'Loadout 1', data: {} });
+        this.active = Math.min(this.active, this.loadouts.length - 1);
+        this.fromData(this.loadouts[this.active].data);
+        this.persist();
+        this.refresh();
+    }
+
+    renderPicker() {
+        this.confirmingDelete = false;
+        this.deleteButton.textContent = 'Delete';
+        this.loadoutSelect.replaceChildren();
+        this.loadouts.forEach((loadout, i) => {
+            const option = document.createElement('option');
+            option.value = i;
+            option.textContent = loadout.name;
+            this.loadoutSelect.appendChild(option);
+        });
+        this.loadoutSelect.value = this.active;
+        this.nameInput.value = this.loadouts[this.active].name;
     }
 
     renderSlots() {
@@ -188,6 +268,23 @@ export class LoadoutBuilder {
         this.slotsContainer.appendChild(slotFragment);
     }
 
+    // The Planner's character with this loadout equipped
+    renderCharacter(gear) {
+        this.characterGrid.replaceChildren();
+        const character = getPlannerStats();
+        if (!character) return;
+        Object.entries(characterTotals(character, gear)).forEach(([stat, value]) => {
+            const statBox = document.createElement('div');
+            statBox.className = 'stat-box';
+            const nameLabel = document.createElement('strong');
+            nameLabel.textContent = `${stat}:`;
+            statBox.appendChild(nameLabel);
+            statBox.appendChild(document.createTextNode(` ${value}`));
+            attachStatInfo(statBox, stat, 'general');
+            this.characterGrid.appendChild(statBox);
+        });
+    }
+
     statsContext(recipe) {
         return { recipeByName: this.recipeByName, recipeById: this.recipeById, skillLevel: getSkillLevel(recipe.skill) };
     }
@@ -200,14 +297,17 @@ export class LoadoutBuilder {
         const contributionParts = [];
         const levelTotals = [];
         const rarityTotals = [];
-        Object.values(this.slots).forEach(item => {
+        Object.entries(this.slots).forEach(([slot, item]) => {
             if (!item) return;
             const stats = equipmentStats(item, this.statsContext(item.baseRecipe));
             levelTotals.push(stats.levelBonus);
             rarityTotals.push(stats.rarityBonus);
-            contributionParts.push(stats.total);
+            contributionParts.push(slot === 'Shield'
+                ? shieldStats(stats.total, this.slots.Weapon, item)
+                : stats.total);
         });
         const totalStats = sumStats(...contributionParts);
+        this.renderCharacter(totalStats);
 
         // Show the complete stat list (zeros included) so nothing is hidden
         const boxFragment = document.createDocumentFragment();
@@ -225,6 +325,18 @@ export class LoadoutBuilder {
             attachStatInfo(statBox, stat, 'general');
             boxFragment.appendChild(statBox);
         });
+
+        const { Weapon: weapon, Shield: shield } = this.slots;
+        if (weapon && shield) {
+            const full = equipmentStats(shield, this.statsContext(shield.baseRecipe)).total;
+            const held = shieldStats(full, weapon, shield);
+            if (Object.keys(full).some(stat => full[stat] !== held[stat])) {
+                const note = document.createElement('div');
+                note.className = 'stat-note';
+                note.textContent = `The shield counts for less with a ${weapon.baseRecipe.subtype}.`;
+                boxFragment.appendChild(note);
+            }
+        }
 
         [['total level', levelTotals], ['total rarity', rarityTotals]].forEach(([label, bonuses]) => {
             const text = bonusText(sumStats(...bonuses));
@@ -284,14 +396,8 @@ export class LoadoutBuilder {
     }
 
     encodeLoadout() {
-        const loadoutData = {};
-        for (const slot in this.slots) {
-            if (this.slots[slot]) {
-                loadoutData[slot] = this.slots[slot].toJSON();
-            }
-        }
         // Use encodeURIComponent to handle unicode safely before btoa
-        return btoa(encodeURIComponent(JSON.stringify(loadoutData)));
+        return btoa(encodeURIComponent(JSON.stringify(this.toData())));
     }
 
     decodeLoadout(loadoutCode) {
@@ -328,14 +434,7 @@ export class LoadoutBuilder {
             return;
         }
         try {
-            const importData = this.decodeLoadout(loadoutCode);
-            for (const slot in this.slots) {
-                if (importData[slot]) {
-                    this.slots[slot] = CustomItem.fromJSON(importData[slot], this.gameData);
-                } else {
-                    this.slots[slot] = null;
-                }
-            }
+            this.fromData(this.decodeLoadout(loadoutCode));
             this.refresh();
             this.persist();
             this.closeModal();

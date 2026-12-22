@@ -4,6 +4,16 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v25] - 2026-12-22
+
+### Added
+- "Character + gear" totals on the Loadout tab.
+- Several named loadouts. An existing loadout becomes the first one.
+
+### Fixed
+- A shield counts half with a two-handed weapon or staff, and nothing with dual blades
+  or fists unless it has a dragon scale.
+
 ## [v24] - 2026-12-22
 
 ### Added

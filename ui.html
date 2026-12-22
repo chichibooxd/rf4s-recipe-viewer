@@ -47,6 +47,12 @@
         <h2>Loadout Editor</h2>
     </header>
     <div class="screen-body">
+        <div class="loadout-picker">
+            <select id="loadout-select" aria-label="Saved loadouts"></select>
+            <input id="loadout-name" type="text" maxlength="40" aria-label="Loadout name" autocomplete="off">
+            <button id="loadout-new-btn" type="button">New</button>
+            <button id="loadout-delete-btn" type="button">Delete</button>
+        </div>
         <section class="card loadout-stats" id="loadout-stats">
             <div class="section-head">
                 <h3>Total stats</h3>
@@ -57,6 +63,13 @@
         <div id="loadout-slots" class="loadout-slots">
             <!-- Slots will be injected here by JS -->
         </div>
+        <section class="card loadout-stats character-stats">
+            <div class="section-head">
+                <h3>Character + gear</h3>
+            </div>
+            <p class="planner-hint">Uses the level and skills set in the Planner tab. Food effects are not included.</p>
+            <div id="character-stats-grid" class="stats-grid"></div>
+        </section>
         <div class="loadout-actions">
             <button id="share-loadout-btn" type="button">Copy Code</button>
             <button id="import-loadout-btn" type="button">Import</button>

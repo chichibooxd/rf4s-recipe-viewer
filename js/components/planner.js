@@ -114,6 +114,10 @@ export function computeCharacterStats(level, skillLevels, levelStats, skillStats
 let lastComputedStats = null;
 let lastSkillLevels = null;
 
+export function getPlannerStats() {
+    return lastComputedStats;
+}
+
 export function getPlannerMaxRp() {
     return lastComputedStats ? lastComputedStats.rp : null;
 }

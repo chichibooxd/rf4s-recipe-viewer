@@ -150,6 +150,43 @@ test('plan upgrades and keep them with the item', async ({ page }) => {
     await expect(page.locator('#loadout-slots')).toContainText('Lv.3');
 });
 
+test('keep several loadouts', async ({ page }) => {
+    await openRecipe(page, 'Steel Edge');
+    await page.getByRole('button', { name: 'Equip' }).click();
+    await expect(page.locator('#character-stats-grid')).toContainText('ATK: 63');
+
+    await page.getByRole('button', { name: 'New' }).click();
+    await expect(page.locator('#loadout-slots')).not.toContainText('Steel Edge');
+    const name = page.getByRole('textbox', { name: 'Loadout name' });
+    await name.fill('Mining');
+    await name.blur();
+    await expectNoSidewaysScroll(page);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Loadout' }).click();
+    const picker = page.getByRole('combobox', { name: 'Saved loadouts' });
+    await expect(picker.locator('option')).toHaveText(['Loadout 1', 'Mining']);
+    await picker.selectOption({ label: 'Loadout 1' });
+    await expect(page.locator('#loadout-slots')).toContainText('Steel Edge');
+
+    await picker.selectOption({ label: 'Mining' });
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Tap again to delete' }).click();
+    await expect(picker.locator('option')).toHaveText(['Loadout 1']);
+});
+
+test('a loadout saved by an older version is kept', async ({ page }) => {
+    await page.evaluate(async () => {
+        const data = await (await fetch('data/data.json')).json();
+        const { processData } = await import('/js/models/game-data.js');
+        const recipe = processData(data).recipes.find(r => r.name === 'Steel Edge');
+        localStorage.setItem('rf4-loadout', JSON.stringify({ Weapon: { id: recipe.id } }));
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Loadout' }).click();
+    await expect(page.locator('#loadout-slots')).toContainText('Steel Edge');
+});
+
 test('character planner computes stats', async ({ page }) => {
     await page.getByRole('button', { name: 'Planner' }).click();
     await page.getByText('Other Skills').click();

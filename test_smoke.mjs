@@ -169,7 +169,8 @@ const IDS = ['input-grid', 'recipe-list', 'detail-grid', 'detail-title', 'back-b
     'share-loadout-btn', 'import-loadout-btn', 'code-modal', 'code-textarea', 'code-modal-status',
     'code-modal-title', 'code-copy-btn', 'code-import-btn', 'code-close-btn',
     'planner-skills', 'planner-stats', 'planner-level',
-    'craft-planner-container', 'upgrade-planner-container', 'picker-title'];
+    'craft-planner-container', 'upgrade-planner-container', 'picker-title',
+    'character-stats-grid', 'loadout-select', 'loadout-name', 'loadout-new-btn', 'loadout-delete-btn'];
 IDS.forEach(id => { if (!byId[id]) byId[id] = makeEl('div'); });
 byId['pick-banner'].hidden = true; // ui.html starts with hidden attribute
 byId['results-status'].hidden = true;
@@ -366,7 +367,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         check('loadout shows all stats incl. zeros (Fire Res%: 0)', /Fire Res%:\s*0/.test(boxes));
         check('loadout shows 37 stat boxes', byId['loadout-stats-grid'].children.filter(c => c.className.includes('stat-box')).length === 37);
         // Loadout persists to localStorage
-        check('loadout persisted to localStorage', !!JSON.parse(globalThis.localStorage.getItem('rf4-loadout') || 'null').Weapon);
+        check('loadout persisted to localStorage', !!JSON.parse(globalThis.localStorage.getItem('rf4-loadouts') || 'null')?.loadouts[0].data.Weapon);
         // Inherited info shown on the loadout slot
         const slotText = byId['loadout-slots'].children.map(c => c.textContent).join(' ');
         check('loadout slot shows inherited item', slotText.includes('Inherits: Iron'));
@@ -521,7 +522,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         return !!li;
     };
     const statText = () => byId['stats-container'].children.map(c => c.textContent).join(' ');
-    const saved = () => JSON.parse(localStorage.getItem('rf4-loadout'));
+    const saved = () => JSON.parse(localStorage.getItem('rf4-loadouts')).loadouts[0].data;
 
     check('Snakesword is a Short Sword', open('Forging', 'Short Sword', 'Snakesword'));
     check('Gloves fist weapon is under Fist', open('Forging', 'Fist', 'Gloves') && statText().includes('ATK: 172'));

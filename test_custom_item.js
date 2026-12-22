@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { CustomItem, inheritedStats, extraItemEffects, slotUpgradeStats, sumStats } from './js/models/custom-item.js';
+import { shieldStats, characterTotals } from './js/models/equipment.js';
 import { combineEffects, upgradeRpCost, upgradeTotals } from './js/models/upgrade.js';
 import { totalLevelUsed, totalRarityUsed, tluBonus, truBonus, craftRpCost, dishLevel, scaleUseStats, isSpoiled } from './js/models/craft-calculator.js';
 
@@ -130,6 +131,17 @@ function runTests() {
     assert.strictEqual(upgraded.upgrades.length, 9);
     assert.strictEqual(upgraded.upgrades[0].level, 10);
     assert.deepStrictEqual(CustomItem.fromJSON(upgraded.toJSON(), appData).upgrades, upgraded.upgrades);
+
+    // Shields count for less with some weapons; gear VIT raises both defenses
+    const held = subtype => ({ baseRecipe: { subtype } });
+    const shield = new CustomItem({ id: 5, materials: [] });
+    assert.deepStrictEqual(shieldStats({ DEF: 11, 'Fire Res%': 0.5 }, held('Short Sword'), shield), { DEF: 11, 'Fire Res%': 0.5 });
+    assert.deepStrictEqual(shieldStats({ DEF: 11, 'Fire Res%': 0.5 }, held('Spear'), shield), { DEF: 5, 'Fire Res%': 0.5 });
+    assert.deepStrictEqual(shieldStats({ DEF: 11 }, held('Fist'), shield), { DEF: 0 });
+    shield.addUpgrade('Dragon Scale');
+    assert.deepStrictEqual(shieldStats({ DEF: 11 }, held('Fist'), shield), { DEF: 5 });
+    const totals = characterTotals({ hp: 25, rp: 56, str: 5, int: 5, vit: 4 }, { STR: 3, VIT: 3, ATK: 10, DEF: 1 });
+    assert.deepStrictEqual([totals.STR, totals.ATK, totals.DEF, totals.MDEF], [8, 18, 4, 3]);
 
     // Test 8: skill level reduces the stored totals
     assert.strictEqual(totalLevelUsed([10, 10, 10, 3], 50), 33);

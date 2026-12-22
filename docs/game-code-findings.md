@@ -152,6 +152,12 @@ ATK = STR, MATK = INT, DEF = MDEF = floor(VIT / 2), then equipment is added
 Axe/Hammer 601 therefore gives 905 STR in total (the app says 906; an earlier version
 of formulas.md said 1206).
 
+Equipment STR, INT and VIT are added before ATK, M.ATK and DEF are derived
+(`1400b19a0`). The same function scales a shield's ATK to VIT by the weapon held: half for
+long swords, spears, hammers, axes and staves; nothing for dual blades and fists unless a
+scale material is on it, then half. It also doubles items `0x22f`–`0x24c` under a flag
+that has not been examined.
+
 ## 8. Where the data is
 
 `param/*.bin` in the bundle: `NLCL` header, data from `0x18` (a count, then records
