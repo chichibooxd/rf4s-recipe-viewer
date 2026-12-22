@@ -5,6 +5,10 @@
   "description": "Offline-capable recipe lookup for Rune Factory 4 Special.",
   "type": "module",
   "scripts": {
-    "test": "node test_custom_item.js && node test_smoke.mjs"
+    "test": "node test_custom_item.js && node test_game_data.js && node test_smoke.mjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

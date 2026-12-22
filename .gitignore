@@ -1,2 +1,5 @@
 # Codewhale agent state
 .codewhale/
+node_modules/
+test-results/
+playwright-report/

@@ -4,6 +4,14 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v21] - 2026-12-22
+
+### Changed
+- Internal: the recipe viewer is split into separate modules; no change in behaviour.
+
+### Added
+- Data decoding tests, browser tests, and a GitHub Actions workflow that runs them.
+
 ## [v20] - 2026-12-22
 
 Formulas below were read from the game's code (see `docs/game-code-findings.md`).

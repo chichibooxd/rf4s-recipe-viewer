@@ -1,0 +1,299 @@
+// Recipe detail screen: material slots, stats, RP cost and "used in"
+import { CustomItem, sumStats, inheritedStats } from '../models/custom-item.js';
+import { totalRarityUsed, truBonus, craftRpCost, dishLevel, scaleUseStats } from '../models/craft-calculator.js';
+import { usesMaterials } from '../models/item-data.js';
+import { formatStat } from '../utils/stat-info.js';
+import { getPlannerMaxRp } from './planner.js';
+import { slotRecipe, craftingSkill, extraItems, rpCostText } from './recipe-context.js';
+import { textSpan, renderStatSection, appendStatNote } from './stat-grid.js';
+import { renderCraftPlanner } from './craft-planner.js';
+
+export function createDetail(context, { openDetail, startPick }) {
+    const { gameData, recipeByName, loadoutBuilder } = context;
+    const detailGrid = document.getElementById('detail-grid');
+    const detailTitle = document.getElementById('detail-title');
+    const equipBtn = document.getElementById('equip-btn');
+    const statsContainer = document.getElementById('stats-container');
+    let equipButtonClickHandler = null;
+
+    function buildDetailGrid() {
+        for (let i = 0; i < 6; i++) {
+            const slotElement = document.createElement('div');
+            slotElement.className = 'detail-slot';
+            slotElement.textContent = 'Empty';
+            detailGrid.appendChild(slotElement);
+        }
+    }
+
+    // Crafting cost for this recipe at the planner's skill level
+    function renderCraftCost(item) {
+        const recipe = item.baseRecipe;
+        if (recipe.skill === 'Ingredient' || getPlannerMaxRp() === null) return;
+
+        const grid = document.createElement('div');
+        grid.className = 'stats-grid';
+        const cost = craftRpCost({
+            recipeLevel: recipe.level,
+            skillLevel: craftingSkill(recipe),
+            extras: extraItems(item, i => item.inherited[i], recipeByName)
+        });
+        appendStatNote(grid, rpCostText(recipe, cost));
+        statsContainer.appendChild(grid);
+    }
+
+    // Re-render after a slot changed, saving it if the item is equipped
+    function slotChanged(item) {
+        loadoutBuilder.persist();
+        showRecipeDetail(item);
+    }
+
+    function addRemoveButton(slotElement, item, index) {
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'slot-remove';
+        removeButton.textContent = '✕';
+        removeButton.setAttribute('aria-label', 'Remove inherited item');
+        removeButton.addEventListener('click', (e) => {
+            e.stopPropagation();
+            item.clearSlot(index);
+            slotChanged(item);
+        });
+        slotElement.appendChild(removeButton);
+    }
+
+    // Drop-down choosing which item fills a group material
+    function addGroupSelect(slotElement, item, index, group) {
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', `Choose ${group}`);
+        [group, ...gameData.groups[group]].forEach(name => {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name === group ? `Any: ${group}` : name;
+            select.appendChild(option);
+        });
+        select.value = item.slots[index];
+        select.addEventListener('change', () => {
+            item.chooseMaterial(index, select.value);
+            slotChanged(item);
+        });
+        slotElement.appendChild(select);
+    }
+
+    function showRecipeDetail(item) {
+        // item is now always a CustomItem when viewing details
+        const recipe = item.baseRecipe;
+        detailTitle.textContent = recipe.name;
+
+        // Only equipment supports inheritance in-game (weapons/armor/accessories);
+        // food and medicine cannot have items added to them.
+        const isEquipment = !!loadoutBuilder && !!loadoutBuilder.getSlotForSubtype(recipe.subtype);
+        const isWeapon = isEquipment && loadoutBuilder.weaponSubtypes.includes(recipe.subtype);
+
+        const slotElements = detailGrid.children;
+        for (let i = 0; i < 6; i++) {
+            const slotValue = item.slots[i];
+
+            // Clear slot
+            slotElements[i].textContent = '';
+            slotElements[i].className = 'detail-slot'; // reset class
+            slotElements[i].onclick = null; // clear previous handlers
+
+            const group = recipe.materials[i];
+            if (slotValue && gameData.groups[group] && !item.inherited[i]) {
+                slotElements[i].classList.add('filled-base');
+                addGroupSelect(slotElements[i], item, i, group);
+            } else if (slotValue) {
+                if (slotValue instanceof CustomItem) {
+                    slotElements[i].textContent = `[Inherit] ${slotValue.baseRecipe.name}`;
+                    slotElements[i].classList.add('filled-nested');
+                } else {
+                    slotElements[i].textContent = slotValue;
+                    slotElements[i].classList.add('filled-base');
+                    // Drill down into the material's own recipe if it has one
+                    const materialRecipe = recipeByName.get(slotValue);
+                    if (materialRecipe) {
+                        slotElements[i].classList.add('clickable');
+                        slotElements[i].title = 'View material details';
+                        slotElements[i].onclick = () => openDetail(new CustomItem(materialRecipe));
+                    }
+                }
+                if (item.inherited[i]) addRemoveButton(slotElements[i], item, i);
+            } else if (isEquipment) {
+                slotElements[i].textContent = 'Empty (+ Add Item)';
+                slotElements[i].classList.add('empty-fillable');
+                slotElements[i].onclick = () => startPick(item, i);
+            } else {
+                slotElements[i].textContent = 'Empty';
+                slotElements[i].classList.add('unused');
+            }
+        }
+
+        statsContainer.replaceChildren();
+
+        const meta = document.createElement('div');
+        meta.className = 'detail-meta';
+        const isIngredient = recipe.skill === 'Ingredient';
+        meta.appendChild(textSpan('tag', isIngredient ? recipe.subtype : recipe.skill));
+        if (!isIngredient) meta.appendChild(textSpan('tag', `Lv. ${recipe.level}`));
+        if (recipe.element) meta.appendChild(textSpan('tag', `Element: ${recipe.element}`));
+        statsContainer.appendChild(meta);
+
+        if (isEquipment) {
+            renderEquipmentStats(item, recipe);
+        } else {
+            renderFoodStats(item, recipe);
+        }
+
+        renderCraftCost(item);
+        renderUsedIn(recipe);
+        renderCraftPlanner(context, item, isEquipment, isWeapon);
+
+        if (loadoutBuilder && isEquipment) {
+            equipBtn.style.display = 'inline-block';
+            if (equipButtonClickHandler) {
+                equipBtn.removeEventListener('click', equipButtonClickHandler);
+            }
+            equipButtonClickHandler = () => loadoutBuilder.equipItem(item);
+            equipBtn.addEventListener('click', equipButtonClickHandler);
+        } else {
+            equipBtn.style.display = 'none';
+        }
+    }
+
+    // Recipes that call for this item, directly or through its group
+    function renderUsedIn(recipe) {
+        const users = gameData.recipes
+            .filter(other => usesMaterials(other.materials, [recipe.name], gameData.groups))
+            .sort((a, b) => a.level - b.level);
+        if (users.length === 0) return;
+
+        const details = document.createElement('details');
+        details.className = 'used-in';
+        details.open = recipe.skill === 'Ingredient';
+        const summary = document.createElement('summary');
+        summary.textContent = `Used in ${users.length} recipe${users.length === 1 ? '' : 's'}`;
+        details.appendChild(summary);
+
+        const list = document.createElement('div');
+        list.className = 'used-in-list';
+        users.forEach(user => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'chip';
+            button.textContent = user.name;
+            button.addEventListener('click', () => openDetail(new CustomItem(user)));
+            list.appendChild(button);
+        });
+        details.appendChild(list);
+        statsContainer.appendChild(details);
+    }
+
+    // Equipment: base + inherited-only contributions (max 3 extra items in-game)
+    // + the total rarity bonus.
+    function renderEquipmentStats(item, recipe) {
+        const inheritedContributions = inheritedStats(item, recipeByName);
+
+        const totalRarity = totalRarityUsed(
+            item.slots.map(slot => (slot == null ? 0 : slotRecipe(slot, recipeByName)?.rarity || 0)), craftingSkill(recipe));
+        const rarityBonus = truBonus(totalRarity, recipe.itemId);
+        const bonusText = Object.entries(rarityBonus).map(([stat, value]) => `+${value} ${stat}`).join(', ');
+
+        const totalStatValues = sumStats(recipe.baseStats, inheritedContributions.stats, rarityBonus);
+        if (Object.keys(totalStatValues).length > 0 &&
+            (Object.keys(inheritedContributions.stats).length > 0 || bonusText)) {
+            const totalHeading = document.createElement('h3');
+            totalHeading.textContent = 'Total Stats';
+            statsContainer.appendChild(totalHeading);
+
+            const totalGrid = document.createElement('div');
+            totalGrid.className = 'stats-grid';
+
+            const totalFragment = document.createDocumentFragment();
+            for (const [statName, statValue] of Object.entries(totalStatValues)) {
+                const statBox = document.createElement('div');
+                statBox.className = 'stat-box';
+                statBox.classList.add('stat-total');
+
+                const nameLabel = document.createElement('strong');
+                nameLabel.textContent = `${statName}:`;
+
+                statBox.appendChild(nameLabel);
+                statBox.appendChild(document.createTextNode(` ${formatStat(statName, statValue)}`));
+                totalFragment.appendChild(statBox);
+            }
+            totalGrid.appendChild(totalFragment);
+            if (bonusText) {
+                appendStatNote(totalGrid, `Includes the total rarity bonus: ${bonusText} (total rarity ${totalRarity})`);
+            }
+            statsContainer.appendChild(totalGrid);
+        }
+
+        renderStatSection(statsContainer, 'Base Combat Stats', recipe.baseStats, '', 'general');
+
+        if (inheritedContributions.count > 0) {
+            renderStatSection(statsContainer, 'Inheritance Effects', inheritedContributions.stats, '', 'upgrade');
+            if (inheritedContributions.count >= 3) {
+                const noteGrid = document.createElement('div');
+                noteGrid.className = 'stats-grid';
+                appendStatNote(noteGrid, 'In-game only 3 extra items impart their effects — further inherited items are not counted.');
+                statsContainer.appendChild(noteGrid);
+            }
+        }
+
+        // What this item contributes when used as a material in another item
+        renderStatSection(statsContainer, 'As Upgrade Material', recipe.upgradeStats, '', 'upgrade');
+    }
+
+    // Food/medicine: use effects at the dish level given by the ingredient
+    // levels, plus the hidden cooking effects of the ingredients.
+    function renderFoodStats(item, recipe) {
+        const levelled = document.createElement('div');
+        const materials = item.slots.filter(slot => slot != null);
+
+        function renderDishEffects(levels) {
+            const level = dishLevel(levels, recipe);
+            levelled.replaceChildren();
+            renderStatSection(levelled, `Dish Effects (Lv.${level})`, scaleUseStats(recipe.useStats, level, recipe.itemId), '', 'general');
+        }
+
+        if (recipe.useStats && recipe.skill !== 'Ingredient' && materials.length > 0) {
+            const inputs = materials.map(slot => {
+                const name = slot instanceof CustomItem ? slot.baseRecipe.name : slot;
+                const row = document.createElement('label');
+                row.className = 'craft-material-row';
+                row.appendChild(textSpan('', `${name} level`));
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.min = 1;
+                input.max = 10;
+                input.value = 1;
+                input.setAttribute('aria-label', `${name} level`);
+                row.appendChild(input);
+                return { row, input };
+            });
+            const levelList = document.createElement('div');
+            levelList.className = 'craft-material-list dish-levels';
+            inputs.forEach(({ row, input }) => {
+                levelList.appendChild(row);
+                input.addEventListener('change', () => renderDishEffects(
+                    inputs.map(control => Math.min(10, Math.max(1, parseInt(control.input.value, 10) || 1)))));
+            });
+            statsContainer.appendChild(levelList);
+            statsContainer.appendChild(levelled);
+            renderDishEffects(materials.map(() => 1));
+        } else {
+            renderStatSection(statsContainer, 'Use Effects', recipe.useStats, '', 'general');
+        }
+
+        const totalCookEffects = sumStats(...item.slots.map(material => {
+            const materialRecipe = recipeByName.get(material);
+            return materialRecipe ? materialRecipe.cookStats : null;
+        }));
+        if (Object.keys(totalCookEffects).length > 0) {
+            renderStatSection(statsContainer, 'Ingredient Cooking Effects', totalCookEffects, '', 'cook');
+        }
+    }
+
+    buildDetailGrid();
+    return showRecipeDetail;
+}
