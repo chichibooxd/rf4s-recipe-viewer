@@ -34,6 +34,7 @@
 │   ├── models/
 │   │   ├── game-data.js       # Decodes data.json into recipes and items
 │   │   ├── game-tables.js     # Per-item values read from the game
+│   │   ├── equipment.js       # Equipment totals shared by detail, planner, loadout
 │   │   ├── custom-item.js     # Model for custom crafting inheritance trees + stat helpers
 │   │   └── craft-calculator.js # Crafting and cooking formulas, stones, cores
 │   └── utils/
@@ -86,7 +87,8 @@ The `data.json` format is produced by an external conversion script:
    - Inherited crafted items contribute their own `upgradeStats` only (their materials do not
      carry over). Inherited slots are tracked per-slot on `CustomItem` and derived on import
      by comparing against the recipe defaults.
-   - Total Level Used (TLU) bonuses need item levels, so only the Crafting Planner applies them.
+   - Total Level Used (TLU) bonuses use the material levels saved on the item
+     (`js/models/equipment.js` computes all equipment totals).
    - Dishes/medicine show `useStats` scaled by the dish level from the entered ingredient
      levels, plus the summed `cookStats` of the ingredients.
 7. **Loadout Editor:** 6 slots (Weapon, Shield, Headgear, Armor, Shoes, Accessory). Weapon

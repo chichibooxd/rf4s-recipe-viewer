@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rf4-recipes-v22';
+const CACHE_NAME = 'rf4-recipes-v23';
 const ASSETS = [
   './',
   'index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   'js/components/recipe-context.js',
   'js/components/stat-grid.js',
   'js/models/game-data.js',
+  'js/models/equipment.js',
   'js/components/recipe-viewer.js',
   'js/components/loadout-builder.js',
   'js/components/planner.js',

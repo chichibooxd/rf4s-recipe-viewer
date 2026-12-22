@@ -4,6 +4,13 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v23] - 2026-12-22
+
+### Added
+- Crafting inputs (material levels, extras, skill, element, override, toggles) are kept
+  with the item, saved with the loadout and carried in share codes.
+- The loadout applies the total level bonus.
+
 ## [v22] - 2026-12-22
 
 ### Fixed

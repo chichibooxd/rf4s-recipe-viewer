@@ -439,9 +439,11 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     const learned = findInput(panel, 'Recipe learned');
     learned.checked = false;
     skillInput.value = '1';
+    fire(skillInput, 'change', { target: skillInput });
     fire(learned, 'change', { target: learned });
     check('unlearned recipe at skill 1 costs more', cost() > learnedCost);
     skillInput.value = '50';
+    fire(skillInput, 'change', { target: skillInput });
     learned.checked = true;
     fire(learned, 'change', { target: learned });
 

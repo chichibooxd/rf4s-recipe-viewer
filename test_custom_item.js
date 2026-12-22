@@ -95,6 +95,21 @@ function runTests() {
     // inherited slot 1 = crafted item with upgradeStats ATK 5; its own slots (Gold/Iron) do not carry over
     assert.deepStrictEqual(res.stats, { ATK: 5 });
 
+    // Crafting inputs survive saving, and bad values from share codes are dropped
+    const crafted = new CustomItem(appData.recipes[0]);
+    crafted.setLevel(0, 10);
+    crafted.setExtra(1, true);
+    crafted.craft.skill = 60;
+    const restored = CustomItem.fromJSON(JSON.parse(JSON.stringify(crafted)), appData);
+    assert.strictEqual(restored.level(0), 10);
+    assert.strictEqual(restored.level(1), 1);
+    assert.strictEqual(restored.isExtra(1), true);
+    assert.strictEqual(restored.craft.skill, 60);
+    const junk = CustomItem.fromJSON({ id: 1, craft: { levels: { 0: 99, 9: 3 }, skill: 'x', element: 5 } }, appData);
+    assert.deepStrictEqual(junk.craft, { levels: { 0: 10 }, skill: 1 });
+    crafted.setSlot(0, 'Gold');
+    assert.strictEqual(crafted.level(0), 1);
+
     // Test 8: skill level reduces the stored totals
     assert.strictEqual(totalLevelUsed([10, 10, 10, 3], 50), 33);
     assert.strictEqual(totalLevelUsed([10, 10, 10, 3], 49), 16);

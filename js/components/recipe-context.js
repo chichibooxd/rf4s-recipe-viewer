@@ -18,8 +18,9 @@ export function extraItems(item, isAdded, recipeByName) {
         .filter(Boolean);
 }
 
-export function rpCostText(recipe, cost) {
+// skill is the level saved with the item, when it has one
+export function rpCostText(recipe, cost, skill = craftingSkill(recipe)) {
     const maxRp = getPlannerMaxRp();
     const limit = cost > maxRp ? `more than your max RP of ${maxRp}, so the craft would fail` : `planner max RP ${maxRp}`;
-    return `Crafting costs ${cost} RP (${recipe.skill} ${craftingSkill(recipe)}; ${limit})`;
+    return `Crafting costs ${cost} RP (${recipe.skill} ${skill}; ${limit})`;
 }

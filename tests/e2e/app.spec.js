@@ -96,6 +96,40 @@ test('add an extra ingredient to a dish', async ({ page }) => {
     await expectNoSidewaysScroll(page);
 });
 
+test('crafting inputs are saved with the equipped item', async ({ page }) => {
+    await openRecipe(page, 'Steel Edge');
+    await page.getByRole('button', { name: 'Equip' }).click();
+    await page.locator('#loadout-slots .loadout-slot', { hasText: 'Steel Edge' }).click();
+    await page.getByText('Crafting Planner').click();
+    const skill = page.getByRole('spinbutton', { name: 'Forging crafting level' });
+    await skill.fill('50');
+    await skill.blur();
+    for (const input of await page.locator('.craft-material-row input[type="number"]').all()) {
+        await input.fill('10');
+        await input.blur();
+    }
+    await expect(page.locator('#stats-container')).toContainText('total level bonus: +10 ATK, +5 MATK (TLU 30)');
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Loadout' }).click();
+    await expect(page.locator('#loadout-stats-grid')).toContainText('ATK: 68');
+});
+
+test('a loadout code from an older version still imports', async ({ page }) => {
+    await page.getByRole('button', { name: 'Loadout' }).click();
+    await page.getByRole('button', { name: 'Import' }).click();
+    const code = await page.evaluate(async () => {
+        const data = await (await fetch('data/data.json')).json();
+        const { processData } = await import('/js/models/game-data.js');
+        const recipe = processData(data).recipes.find(r => r.name === 'Steel Edge');
+        const slots = [...recipe.materials, null, null, null];
+        return btoa(encodeURIComponent(JSON.stringify({ Weapon: { id: recipe.id, slots } })));
+    });
+    await page.locator('#code-textarea').fill(code);
+    await page.locator('#code-import-btn').click();
+    await expect(page.locator('#loadout-stats-grid')).toContainText('ATK: 58');
+});
+
 test('character planner computes stats', async ({ page }) => {
     await page.getByRole('button', { name: 'Planner' }).click();
     await page.getByText('Other Skills').click();

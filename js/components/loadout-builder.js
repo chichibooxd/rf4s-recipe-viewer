@@ -1,6 +1,6 @@
-import { CustomItem, sumStats, inheritedStats } from '../models/custom-item.js';
+import { CustomItem, sumStats } from '../models/custom-item.js';
 import { getSkillLevel } from './planner.js';
-import { totalRarityUsed, truBonus } from '../models/craft-calculator.js';
+import { equipmentStats, bonusText } from '../models/equipment.js';
 import { attachStatInfo, formatStat, COMBAT_STAT_ORDER } from '../utils/stat-info.js';
 
 export class LoadoutBuilder {
@@ -10,6 +10,7 @@ export class LoadoutBuilder {
         this.onSlotFilledClick = onSlotFilledClick;
         this.onNavigate = onNavigate;
         this.recipeByName = new Map(gameData.recipes.map(recipe => [recipe.name, recipe]));
+        this.recipeById = new Map(gameData.recipes.map(recipe => [recipe.id, recipe]));
         this.slots = {
             Weapon: null,
             Shield: null,
@@ -135,7 +136,7 @@ export class LoadoutBuilder {
                     item.slots.forEach((slotValue, i) => {
                         if (slotValue instanceof CustomItem) {
                             inheritedNames.push(slotValue.baseRecipe.name);
-                        } else if (typeof slotValue === 'string' && item.inherited[i]) {
+                        } else if (typeof slotValue === 'string' && item.isExtra(i)) {
                             inheritedNames.push(slotValue);
                         }
                     });
@@ -144,8 +145,9 @@ export class LoadoutBuilder {
                     materialInfo.push(`Inherits: ${inheritedNames.join(', ')}`);
                 }
                 const baseRecipe = item instanceof CustomItem ? item.baseRecipe : item;
-                if (baseRecipe.element) {
-                    materialInfo.push(`Element: ${baseRecipe.element}`);
+                const { element } = equipmentStats(item, this.statsContext(baseRecipe));
+                if (element) {
+                    materialInfo.push(`Element: ${element}`);
                 }
                 if (materialInfo.length > 0) {
                     const infoEl = document.createElement('div');
@@ -183,29 +185,24 @@ export class LoadoutBuilder {
         this.slotsContainer.appendChild(slotFragment);
     }
 
+    statsContext(recipe) {
+        return { recipeByName: this.recipeByName, recipeById: this.recipeById, skillLevel: getSkillLevel(recipe.skill) };
+    }
+
     renderStats() {
         this.statsGrid.replaceChildren();
 
-        // Game-accurate model:
-        // - equipped item contributes its base stats (from the recipe)
-        // - only player-inherited slots (max 3 extra items) contribute
-        //   their upgrade stats; the recipe's required materials add none
-        // - the total rarity of everything used adds a tier bonus
+        // Each equipped item adds its base stats, the effects of its extra
+        // items (max 3) and its total level and rarity bonuses
         const contributionParts = [];
-        const rarityTotals = {};
+        const levelTotals = [];
+        const rarityTotals = [];
         Object.values(this.slots).forEach(item => {
             if (!item) return;
-            const baseRecipe = item.baseRecipe;
-            const rarities = item.slots.map(slot => {
-                const used = slot instanceof CustomItem ? slot.baseRecipe : this.recipeByName.get(slot);
-                return used?.rarity || 0;
-            });
-            const total = totalRarityUsed(rarities, Math.max(1, getSkillLevel(baseRecipe.skill)));
-            const bonus = truBonus(total, baseRecipe.itemId);
-            Object.entries(bonus).forEach(([stat, value]) => {
-                rarityTotals[stat] = (rarityTotals[stat] || 0) + value;
-            });
-            contributionParts.push(baseRecipe.baseStats, inheritedStats(item, this.recipeByName).stats, bonus);
+            const stats = equipmentStats(item, this.statsContext(item.baseRecipe));
+            levelTotals.push(stats.levelBonus);
+            rarityTotals.push(stats.rarityBonus);
+            contributionParts.push(stats.total);
         });
         const totalStats = sumStats(...contributionParts);
 
@@ -226,13 +223,14 @@ export class LoadoutBuilder {
             boxFragment.appendChild(statBox);
         });
 
-        const bonusText = Object.entries(rarityTotals).map(([stat, value]) => `+${value} ${stat}`).join(', ');
-        if (bonusText) {
+        [['total level', levelTotals], ['total rarity', rarityTotals]].forEach(([label, bonuses]) => {
+            const text = bonusText(sumStats(...bonuses));
+            if (!text) return;
             const note = document.createElement('div');
             note.className = 'stat-note';
-            note.textContent = `Includes total rarity bonuses: ${bonusText}`;
+            note.textContent = `Includes ${label} bonuses: ${text}`;
             boxFragment.appendChild(note);
-        }
+        });
 
         this.statsGrid.appendChild(boxFragment);
     }

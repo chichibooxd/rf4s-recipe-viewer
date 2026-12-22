@@ -74,7 +74,7 @@ weapons and staves:  ATK 10/M 5  25/10  70/40  200/180  700/650
 other gear:          DEF  6/M 5  15/12  36/28  180/170  350/350
 ```
 
-- Only the Crafting Planner applies it, since levels are entered there.
+- Item levels are entered in the Crafting Planner and saved with the item (default 1).
 - **Sources:** game code; the tiers match Kirbye2006 §6 and NeoZephyre §II.
 - **Implementation:** `totalLevelUsed`, `tluBonus` in `js/models/craft-calculator.js`.
 
@@ -210,4 +210,3 @@ clamped to 10…99999
 - In-game, a recipe with 4+ materials promotes some of them to inherited slots at random
   (weighted by item ID); the app counts only items the player adds.
 - Upgrading (steel multipliers, halving of repeated materials) is not modelled.
-- The loadout has no item levels, so it omits the TLU bonus.

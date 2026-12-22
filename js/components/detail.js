@@ -1,6 +1,7 @@
 // Recipe detail screen: material slots, stats, RP cost and "used in"
-import { CustomItem, sumStats, inheritedStats } from '../models/custom-item.js';
-import { totalRarityUsed, truBonus, craftRpCost, dishLevel, scaleUseStats, isMedicineLike, isSpoiled } from '../models/craft-calculator.js';
+import { CustomItem, sumStats } from '../models/custom-item.js';
+import { craftRpCost, dishLevel, scaleUseStats, isMedicineLike, isSpoiled } from '../models/craft-calculator.js';
+import { equipmentStats, bonusText } from '../models/equipment.js';
 import { usesMaterials } from '../models/item-data.js';
 import { formatStat } from '../utils/stat-info.js';
 import { getPlannerMaxRp } from './planner.js';
@@ -9,7 +10,7 @@ import { textSpan, renderStatSection, appendStatNote } from './stat-grid.js';
 import { renderCraftPlanner } from './craft-planner.js';
 
 export function createDetail(context, { openDetail, startPick }) {
-    const { gameData, recipeByName, loadoutBuilder } = context;
+    const { gameData, recipeById, recipeByName, loadoutBuilder } = context;
     const detailGrid = document.getElementById('detail-grid');
     const detailTitle = document.getElementById('detail-title');
     const equipBtn = document.getElementById('equip-btn');
@@ -34,17 +35,20 @@ export function createDetail(context, { openDetail, startPick }) {
         const grid = document.createElement('div');
         grid.className = 'stats-grid';
         const extras = [];
+        const { craft } = item;
         item.slots.forEach((slot, i) => {
             if (slot == null || i < recipe.materials.length || !item.inherited[i]) return;
             extras.push({ difficulty: slotRecipe(slot, recipeByName)?.difficulty || 0, level: levels[i] || 1 });
         });
         const cost = craftRpCost({
             recipeLevel: recipe.level,
-            skillLevel: craftingSkill(recipe),
+            skillLevel: craft.skill ?? craftingSkill(recipe),
+            learned: craft.learned,
+            madeBefore: craft.madeBefore,
             medicine: isMedicineLike(recipe),
             extras
         });
-        appendStatNote(grid, rpCostText(recipe, cost));
+        appendStatNote(grid, rpCostText(recipe, cost, craft.skill));
         container.appendChild(grid);
     }
 
@@ -135,6 +139,27 @@ export function createDetail(context, { openDetail, startPick }) {
             }
         }
 
+        renderStats(item, isEquipment);
+        renderCraftPlanner(context, item, isEquipment, isWeapon, () => {
+            loadoutBuilder.persist(); // the item may be equipped
+            renderStats(item, isEquipment);
+        });
+
+        if (loadoutBuilder && isEquipment) {
+            equipBtn.style.display = 'inline-block';
+            if (equipButtonClickHandler) {
+                equipBtn.removeEventListener('click', equipButtonClickHandler);
+            }
+            equipButtonClickHandler = () => loadoutBuilder.equipItem(item);
+            equipBtn.addEventListener('click', equipButtonClickHandler);
+        } else {
+            equipBtn.style.display = 'none';
+        }
+    }
+
+    // Everything between the material slots and the Crafting Planner
+    function renderStats(item, isEquipment) {
+        const recipe = item.baseRecipe;
         statsContainer.replaceChildren();
 
         const meta = document.createElement('div');
@@ -154,18 +179,6 @@ export function createDetail(context, { openDetail, startPick }) {
         // Food shows its cost with the ingredient levels, which can change it
         if (isEquipment) renderCraftCost(item, statsContainer);
         renderUsedIn(recipe);
-        renderCraftPlanner(context, item, isEquipment, isWeapon);
-
-        if (loadoutBuilder && isEquipment) {
-            equipBtn.style.display = 'inline-block';
-            if (equipButtonClickHandler) {
-                equipBtn.removeEventListener('click', equipButtonClickHandler);
-            }
-            equipButtonClickHandler = () => loadoutBuilder.equipItem(item);
-            equipBtn.addEventListener('click', equipButtonClickHandler);
-        } else {
-            equipBtn.style.display = 'none';
-        }
     }
 
     // Recipes that call for this item, directly or through its group
@@ -197,18 +210,13 @@ export function createDetail(context, { openDetail, startPick }) {
     }
 
     // Equipment: base + inherited-only contributions (max 3 extra items in-game)
-    // + the total rarity bonus.
+    // + the total level and total rarity bonuses.
     function renderEquipmentStats(item, recipe) {
-        const inheritedContributions = inheritedStats(item, recipeByName);
+        const stats = equipmentStats(item, { recipeByName, recipeById, skillLevel: craftingSkill(recipe) });
+        const changed = stats.override || Object.keys(stats.inherited).length > 0 ||
+            Object.keys(stats.levelBonus).length > 0 || Object.keys(stats.rarityBonus).length > 0;
 
-        const totalRarity = totalRarityUsed(
-            item.slots.map(slot => (slot == null ? 0 : slotRecipe(slot, recipeByName)?.rarity || 0)), craftingSkill(recipe));
-        const rarityBonus = truBonus(totalRarity, recipe.itemId);
-        const bonusText = Object.entries(rarityBonus).map(([stat, value]) => `+${value} ${stat}`).join(', ');
-
-        const totalStatValues = sumStats(recipe.baseStats, inheritedContributions.stats, rarityBonus);
-        if (Object.keys(totalStatValues).length > 0 &&
-            (Object.keys(inheritedContributions.stats).length > 0 || bonusText)) {
+        if (changed && Object.keys(stats.total).length > 0) {
             const totalHeading = document.createElement('h3');
             totalHeading.textContent = 'Total Stats';
             statsContainer.appendChild(totalHeading);
@@ -217,7 +225,7 @@ export function createDetail(context, { openDetail, startPick }) {
             totalGrid.className = 'stats-grid';
 
             const totalFragment = document.createDocumentFragment();
-            for (const [statName, statValue] of Object.entries(totalStatValues)) {
+            for (const [statName, statValue] of Object.entries(stats.total)) {
                 const statBox = document.createElement('div');
                 statBox.className = 'stat-box';
                 statBox.classList.add('stat-total');
@@ -230,17 +238,23 @@ export function createDetail(context, { openDetail, startPick }) {
                 totalFragment.appendChild(statBox);
             }
             totalGrid.appendChild(totalFragment);
-            if (bonusText) {
-                appendStatNote(totalGrid, `Includes the total rarity bonus: ${bonusText} (total rarity ${totalRarity})`);
+            if (stats.override) {
+                appendStatNote(totalGrid, `Base stats from ${stats.override.name}.`);
+            }
+            if (bonusText(stats.levelBonus)) {
+                appendStatNote(totalGrid, `Includes the total level bonus: ${bonusText(stats.levelBonus)} (TLU ${stats.tlu})`);
+            }
+            if (bonusText(stats.rarityBonus)) {
+                appendStatNote(totalGrid, `Includes the total rarity bonus: ${bonusText(stats.rarityBonus)} (total rarity ${stats.tru})`);
             }
             statsContainer.appendChild(totalGrid);
         }
 
         renderStatSection(statsContainer, 'Base Combat Stats', recipe.baseStats, '', 'general');
 
-        if (inheritedContributions.count > 0) {
-            renderStatSection(statsContainer, 'Inheritance Effects', inheritedContributions.stats, '', 'upgrade');
-            if (inheritedContributions.count >= 3) {
+        if (stats.extraCount > 0) {
+            renderStatSection(statsContainer, 'Inheritance Effects', stats.inherited, '', 'upgrade');
+            if (stats.extraCount >= 3) {
                 const noteGrid = document.createElement('div');
                 noteGrid.className = 'stats-grid';
                 appendStatNote(noteGrid, 'In-game only 3 extra items impart their effects — further inherited items are not counted.');
@@ -261,9 +275,10 @@ export function createDetail(context, { openDetail, startPick }) {
             .map((slot, index) => ({ slot, index }))
             .filter(({ slot }) => slot != null);
 
-        function renderDish(levels) {
+        function renderDish() {
+            const levels = item.slots.map((slot, index) => item.level(index));
             const ingredients = used.map(({ slot, index }) => ({
-                level: levels[index] || 1,
+                level: levels[index],
                 extra: index >= recipe.materials.length,
                 itemId: slotRecipe(slot, recipeByName)?.itemId
             }));
@@ -282,7 +297,6 @@ export function createDetail(context, { openDetail, startPick }) {
         }
 
         if (recipe.useStats && craftable && used.length > 0) {
-            const levels = [];
             const levelList = document.createElement('div');
             levelList.className = 'craft-material-list dish-levels';
             used.forEach(({ slot, index }) => {
@@ -294,18 +308,18 @@ export function createDetail(context, { openDetail, startPick }) {
                 input.type = 'number';
                 input.min = 1;
                 input.max = 10;
-                input.value = 1;
+                input.value = item.level(index);
                 input.setAttribute('aria-label', `${name} level`);
                 input.addEventListener('change', () => {
-                    levels[index] = Math.min(10, Math.max(1, parseInt(input.value, 10) || 1));
-                    renderDish(levels);
+                    item.setLevel(index, parseInt(input.value, 10));
+                    renderDish();
                 });
                 row.appendChild(input);
                 levelList.appendChild(row);
             });
             statsContainer.appendChild(levelList);
             statsContainer.appendChild(levelled);
-            renderDish(levels);
+            renderDish();
         } else {
             renderStatSection(statsContainer, 'Use Effects', recipe.useStats, '', 'general');
             renderCraftCost(item, statsContainer);
