@@ -106,7 +106,7 @@ export async function initRecipeViewer() {
     function setPickMode(target) {
         inheritanceTarget = target;
         if (target) {
-            pickBannerText.textContent = `Select an item to inherit into material slot ${target.slotIndex + 1}`;
+            pickBannerText.textContent = `Select an item to add to material slot ${target.slotIndex + 1}`;
             pickBanner.hidden = false;
         } else {
             pickBanner.hidden = true;

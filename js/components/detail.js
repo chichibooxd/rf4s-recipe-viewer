@@ -1,6 +1,6 @@
 // Recipe detail screen: material slots, stats, RP cost and "used in"
 import { CustomItem, sumStats, inheritedStats } from '../models/custom-item.js';
-import { totalRarityUsed, truBonus, craftRpCost, dishLevel, scaleUseStats } from '../models/craft-calculator.js';
+import { totalRarityUsed, truBonus, craftRpCost, dishLevel, scaleUseStats, isMedicineLike, isSpoiled } from '../models/craft-calculator.js';
 import { usesMaterials } from '../models/item-data.js';
 import { formatStat } from '../utils/stat-info.js';
 import { getPlannerMaxRp } from './planner.js';
@@ -25,20 +25,27 @@ export function createDetail(context, { openDetail, startPick }) {
         }
     }
 
-    // Crafting cost for this recipe at the planner's skill level
-    function renderCraftCost(item) {
+    // Crafting cost for this recipe at the planner's skill level. levels holds
+    // the entered level of each slot, which medicine extras are charged by.
+    function renderCraftCost(item, container, levels = []) {
         const recipe = item.baseRecipe;
         if (recipe.skill === 'Ingredient' || getPlannerMaxRp() === null) return;
 
         const grid = document.createElement('div');
         grid.className = 'stats-grid';
+        const extras = [];
+        item.slots.forEach((slot, i) => {
+            if (slot == null || i < recipe.materials.length || !item.inherited[i]) return;
+            extras.push({ difficulty: slotRecipe(slot, recipeByName)?.difficulty || 0, level: levels[i] || 1 });
+        });
         const cost = craftRpCost({
             recipeLevel: recipe.level,
             skillLevel: craftingSkill(recipe),
-            extras: extraItems(item, i => item.inherited[i], recipeByName)
+            medicine: isMedicineLike(recipe),
+            extras
         });
         appendStatNote(grid, rpCostText(recipe, cost));
-        statsContainer.appendChild(grid);
+        container.appendChild(grid);
     }
 
     // Re-render after a slot changed, saving it if the item is equipped
@@ -84,10 +91,10 @@ export function createDetail(context, { openDetail, startPick }) {
         const recipe = item.baseRecipe;
         detailTitle.textContent = recipe.name;
 
-        // Only equipment supports inheritance in-game (weapons/armor/accessories);
-        // food and medicine cannot have items added to them.
+        // Every craft takes extra items; only equipment inherits their stats
         const isEquipment = !!loadoutBuilder && !!loadoutBuilder.getSlotForSubtype(recipe.subtype);
         const isWeapon = isEquipment && loadoutBuilder.weaponSubtypes.includes(recipe.subtype);
+        const takesExtras = isEquipment || recipe.skill === 'Cooking' || recipe.skill === 'Chemistry';
 
         const slotElements = detailGrid.children;
         for (let i = 0; i < 6; i++) {
@@ -104,7 +111,7 @@ export function createDetail(context, { openDetail, startPick }) {
                 addGroupSelect(slotElements[i], item, i, group);
             } else if (slotValue) {
                 if (slotValue instanceof CustomItem) {
-                    slotElements[i].textContent = `[Inherit] ${slotValue.baseRecipe.name}`;
+                    slotElements[i].textContent = `[${isEquipment ? 'Inherit' : 'Extra'}] ${slotValue.baseRecipe.name}`;
                     slotElements[i].classList.add('filled-nested');
                 } else {
                     slotElements[i].textContent = slotValue;
@@ -118,7 +125,7 @@ export function createDetail(context, { openDetail, startPick }) {
                     }
                 }
                 if (item.inherited[i]) addRemoveButton(slotElements[i], item, i);
-            } else if (isEquipment) {
+            } else if (takesExtras) {
                 slotElements[i].textContent = 'Empty (+ Add Item)';
                 slotElements[i].classList.add('empty-fillable');
                 slotElements[i].onclick = () => startPick(item, i);
@@ -144,7 +151,8 @@ export function createDetail(context, { openDetail, startPick }) {
             renderFoodStats(item, recipe);
         }
 
-        renderCraftCost(item);
+        // Food shows its cost with the ingredient levels, which can change it
+        if (isEquipment) renderCraftCost(item, statsContainer);
         renderUsedIn(recipe);
         renderCraftPlanner(context, item, isEquipment, isWeapon);
 
@@ -245,19 +253,39 @@ export function createDetail(context, { openDetail, startPick }) {
     }
 
     // Food/medicine: use effects at the dish level given by the ingredient
-    // levels, plus the hidden cooking effects of the ingredients.
+    // levels, the RP cost, and the hidden cooking effects of the ingredients.
     function renderFoodStats(item, recipe) {
         const levelled = document.createElement('div');
-        const materials = item.slots.filter(slot => slot != null);
+        const craftable = recipe.skill !== 'Ingredient';
+        const used = item.slots
+            .map((slot, index) => ({ slot, index }))
+            .filter(({ slot }) => slot != null);
 
-        function renderDishEffects(levels) {
-            const level = dishLevel(levels, recipe);
+        function renderDish(levels) {
+            const ingredients = used.map(({ slot, index }) => ({
+                level: levels[index] || 1,
+                extra: index >= recipe.materials.length,
+                itemId: slotRecipe(slot, recipeByName)?.itemId
+            }));
+            const level = dishLevel(ingredients, recipe);
+            const spoiled = isSpoiled(ingredients, recipe);
+            const base = spoiled ? recipeByName.get('Failed Dish') : recipe;
             levelled.replaceChildren();
-            renderStatSection(levelled, `Dish Effects (Lv.${level})`, scaleUseStats(recipe.useStats, level, recipe.itemId), '', 'general');
+            renderStatSection(levelled, `Dish Effects (Lv.${level})`, scaleUseStats(base.useStats, level, base.itemId), '', 'general');
+            if (spoiled) {
+                const grid = document.createElement('div');
+                grid.className = 'stats-grid';
+                appendStatNote(grid, 'An inedible ingredient ruins the dish: it has the effects of a Failed Dish.');
+                levelled.appendChild(grid);
+            }
+            renderCraftCost(item, levelled, levels);
         }
 
-        if (recipe.useStats && recipe.skill !== 'Ingredient' && materials.length > 0) {
-            const inputs = materials.map(slot => {
+        if (recipe.useStats && craftable && used.length > 0) {
+            const levels = [];
+            const levelList = document.createElement('div');
+            levelList.className = 'craft-material-list dish-levels';
+            used.forEach(({ slot, index }) => {
                 const name = slot instanceof CustomItem ? slot.baseRecipe.name : slot;
                 const row = document.createElement('label');
                 row.className = 'craft-material-row';
@@ -268,27 +296,23 @@ export function createDetail(context, { openDetail, startPick }) {
                 input.max = 10;
                 input.value = 1;
                 input.setAttribute('aria-label', `${name} level`);
+                input.addEventListener('change', () => {
+                    levels[index] = Math.min(10, Math.max(1, parseInt(input.value, 10) || 1));
+                    renderDish(levels);
+                });
                 row.appendChild(input);
-                return { row, input };
-            });
-            const levelList = document.createElement('div');
-            levelList.className = 'craft-material-list dish-levels';
-            inputs.forEach(({ row, input }) => {
                 levelList.appendChild(row);
-                input.addEventListener('change', () => renderDishEffects(
-                    inputs.map(control => Math.min(10, Math.max(1, parseInt(control.input.value, 10) || 1)))));
             });
             statsContainer.appendChild(levelList);
             statsContainer.appendChild(levelled);
-            renderDishEffects(materials.map(() => 1));
+            renderDish(levels);
         } else {
             renderStatSection(statsContainer, 'Use Effects', recipe.useStats, '', 'general');
+            renderCraftCost(item, statsContainer);
         }
 
-        const totalCookEffects = sumStats(...item.slots.map(material => {
-            const materialRecipe = recipeByName.get(material);
-            return materialRecipe ? materialRecipe.cookStats : null;
-        }));
+        const totalCookEffects = sumStats(...item.slots.map(slot =>
+            (slot == null ? null : slotRecipe(slot, recipeByName)?.cookStats)));
         if (Object.keys(totalCookEffects).length > 0) {
             renderStatSection(statsContainer, 'Ingredient Cooking Effects', totalCookEffects, '', 'cook');
         }

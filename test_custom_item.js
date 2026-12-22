@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { CustomItem, inheritedStats, extraItemEffects, slotUpgradeStats, sumStats } from './js/models/custom-item.js';
-import { totalLevelUsed, totalRarityUsed, tluBonus, truBonus, craftRpCost, dishLevel, scaleUseStats } from './js/models/craft-calculator.js';
+import { totalLevelUsed, totalRarityUsed, tluBonus, truBonus, craftRpCost, dishLevel, scaleUseStats, isSpoiled } from './js/models/craft-calculator.js';
 
 function runTests() {
     console.log("Running CustomItem tests...");
@@ -54,12 +54,13 @@ function runTests() {
     // recipe default slots are not inherited; modified/extra slots are
     assert.deepStrictEqual(reconstructed.inherited, [false, false, true, true, false, false]);
 
-    // Steels and Object X act on neighbouring extra items
-    const effects = new Map([['Iron', { upgradeStats: { DEF: 1 } }]]);
-    assert.deepStrictEqual(extraItemEffects(['Iron', 'Double Steel'], effects), { DEF: 3 });
-    assert.deepStrictEqual(extraItemEffects(['Iron', '10-Fold Steel', '10-Fold Steel'], effects), { DEF: 9 });
+    // Steels add only their own stats when inherited; Object X reverses from
+    // its own slot on
+    const effects = new Map([['Iron', { upgradeStats: { DEF: 1 } }], ['Object X', {}]]);
+    assert.deepStrictEqual(extraItemEffects(['Iron', 'Double Steel'], effects), { DEF: 1 });
     assert.deepStrictEqual(extraItemEffects(['Object X', 'Iron'], effects), { DEF: -1 });
-    assert.deepStrictEqual(extraItemEffects(['Object X', 'Double Steel', 'Iron'], effects), { DEF: 1 });
+    assert.deepStrictEqual(extraItemEffects(['Iron', 'Object X', 'Iron'], effects), { DEF: 0 });
+    assert.deepStrictEqual(extraItemEffects(['Object X', 'Object X', 'Iron'], effects), { DEF: 1 });
 
     // Test 5: inheritedStats — only inherited slots contribute, capped at 3
     const recipeByName = new Map([
@@ -117,10 +118,19 @@ function runTests() {
     assert.strictEqual(craftRpCost({ recipeLevel: 90, skillLevel: 99, learned: false }), 7180);
     assert.strictEqual(craftRpCost({ recipeLevel: 10, skillLevel: 10, extras: [{ difficulty: 4 }, { difficulty: 15 }] }), 20 + 4 + 15 + 5 * 2 * 10);
 
-    // Dish level and base effects
-    assert.strictEqual(dishLevel([1, 2], { skill: 'Cooking', name: 'Salad' }), 1);
-    assert.strictEqual(dishLevel([1, 2], { skill: 'Chemistry', name: 'Recovery Potion' }), 2);
-    assert.strictEqual(dishLevel([10, 10], { skill: 'Cooking', name: 'Salad' }), 10);
+    // Dish level and base effects. 295 Onigiri is edible, 819 Iron is not
+    const inputs = (...levels) => levels.map(level => ({ level, extra: false, itemId: 295 }));
+    const salad = { skill: 'Cooking', name: 'Salad', materials: ['a', 'b'] };
+    const potion = { skill: 'Chemistry', name: 'Recovery Potion', materials: ['a', 'b'] };
+    assert.strictEqual(dishLevel(inputs(1, 2), salad), 1);
+    assert.strictEqual(dishLevel(inputs(1, 2), potion), 2);
+    assert.strictEqual(dishLevel(inputs(10, 10), salad), 10);
+    const extra = itemId => ({ level: 3, extra: true, itemId });
+    assert.strictEqual(dishLevel([...inputs(1, 1), extra(295)], potion), 3); // ceil(3 / 2) + 1
+    assert.strictEqual(dishLevel([...inputs(1, 1), extra(819)], potion), 1);
+    assert.strictEqual(isSpoiled([...inputs(1, 1), extra(819)], salad), true);
+    assert.strictEqual(isSpoiled([...inputs(1, 1), extra(819)], potion), false);
+    assert.strictEqual(craftRpCost({ recipeLevel: 10, skillLevel: 10, medicine: true, extras: [{ difficulty: 40, level: 7 }] }), 27);
     assert.deepStrictEqual(scaleUseStats({ HP: 1000 }, 10, 286), { HP: 2125 });
     assert.deepStrictEqual(scaleUseStats({ HP: 1000 }, 1, 286), { HP: 1000 });
 

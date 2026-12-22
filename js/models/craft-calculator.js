@@ -1,7 +1,7 @@
 // Crafting and cooking formulas: level and rarity bonuses, RP cost, dish
 // level, elemental stones and core resistances. The numbers were read from the
 // game's code (docs/game-code-findings.md).
-import { BONUS_STATS, LEVEL_STEPS } from './game-tables.js';
+import { BONUS_STATS, LEVEL_STEPS, isEdible } from './game-tables.js';
 
 // A crafted item gets one hidden bonus for its Total Level Used (TLU) and one
 // for its Total Rarity Used (TRU): the largest tier each total reaches.
@@ -54,14 +54,18 @@ export function truBonus(total, itemId) {
 }
 
 // RP cost of one craft. extras are the items added beyond the recipe's own
-// materials; only equipment takes them.
-export function craftRpCost({ recipeLevel, skillLevel, learned = true, madeBefore = true, extras = [] }) {
+// materials: they cost their difficulty, or their level when making medicine.
+export function craftRpCost({ recipeLevel, skillLevel, learned = true, madeBefore = true, medicine = false, extras = [] }) {
     const skill = Math.max(1, skillLevel);
     const factor = 2 + (learned ? 0 : 1) + (madeBefore ? 0 : 1);
     let cost = 2 * recipeLevel;
     if (skill < recipeLevel) cost += (recipeLevel - skill) * factor * recipeLevel;
     if (recipeLevel >= 80 && !learned) cost += 400 * recipeLevel - 29000;
-    extras.forEach(({ difficulty }) => {
+    extras.forEach(({ difficulty, level = 1 }) => {
+        if (medicine) {
+            cost += level;
+            return;
+        }
         cost += difficulty;
         if (difficulty > skill) cost += (difficulty - skill) * factor * recipeLevel;
     });
@@ -71,12 +75,29 @@ export function craftRpCost({ recipeLevel, skillLevel, learned = true, madeBefor
 // Results the game levels like medicine rather than like a dish
 const MEDICINE_LIKE = ['Cheese', 'Yogurt', 'Mayonnaise'];
 
-// Level (1-10) of a cooked or mixed item from its ingredients' levels
-export function dishLevel(levels, recipe) {
-    if (levels.length === 0) return 1;
-    const average = levels.reduce((sum, level) => sum + level - 1, 0) / levels.length;
-    const roundUp = recipe.skill === 'Chemistry' || MEDICINE_LIKE.includes(recipe.name);
-    return Math.min(10, (roundUp ? Math.ceil(average) : Math.floor(average)) + 1);
+export function isMedicineLike(recipe) {
+    return recipe.skill === 'Chemistry' || MEDICINE_LIKE.includes(recipe.name);
+}
+
+// Level (1-10) of a cooked or mixed item. Each ingredient is
+// { level, extra, itemId }. A dish averages everything that went in; medicine
+// divides by the recipe's own materials, so each edible extra raises it.
+export function dishLevel(ingredients, recipe) {
+    if (ingredients.length === 0) return 1;
+    let average;
+    if (isMedicineLike(recipe)) {
+        const counted = ingredients.filter(({ extra, itemId }) => !extra || isEdible(itemId));
+        const total = counted.reduce((sum, { level, extra }) => sum + level - 1 + (extra ? 1 : 0), 0);
+        average = Math.ceil(total / Math.max(1, recipe.materials.length));
+    } else {
+        average = Math.floor(ingredients.reduce((sum, { level }) => sum + level - 1, 0) / ingredients.length);
+    }
+    return Math.min(10, average + 1);
+}
+
+// Any inedible ingredient makes a dish use Failed Dish's effects instead
+export function isSpoiled(ingredients, recipe) {
+    return !isMedicineLike(recipe) && ingredients.some(({ itemId }) => !isEdible(itemId));
 }
 
 export function scaleUseStats(useStats, level, itemId) {

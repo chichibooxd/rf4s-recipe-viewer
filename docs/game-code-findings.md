@@ -132,6 +132,8 @@ The multiplier covers every base stat. Ingredient effects are not scaled.
 
 ```
 dish level     = floor(sum of (ingredient level − 1) / ingredients used) + 1
+An ingredient flagged inedible (rf3ItemStrengthening +0x98, bit 0x4000) gives a dish
+the base effects of Failed Dish, and as an extra it does not count toward medicine level.
 medicine level = ceil((sum of (level − 1) + extra items) / recipe materials) + 1, max 10
 ```
 

@@ -22,3 +22,15 @@ const LEVEL_STEP_IDS = {
 
 export const LEVEL_STEPS = new Map(Object.entries(LEVEL_STEP_IDS)
     .flatMap(([step, ids]) => ids.map(id => [id, Number(step)])));
+
+// Items the game treats as not edible (rf3ItemStrengthening), as ID ranges
+const NOT_EDIBLE_RANGES = [
+    [328, 358], [360, 389], [391, 392], [394, 426], [428, 467], [469, 503], [506, 536],
+    [538, 552], [554, 696], [699, 752], [814, 840], [843, 853], [855, 863], [865, 865],
+    [869, 876], [878, 910], [912, 944], [946, 946], [948, 948], [950, 950], [952, 956],
+    [958, 967], [969, 972], [974, 976], [979, 984], [1017, 1082]
+];
+
+export function isEdible(itemId) {
+    return !NOT_EDIBLE_RANGES.some(([first, last]) => itemId >= first && itemId <= last);
+}

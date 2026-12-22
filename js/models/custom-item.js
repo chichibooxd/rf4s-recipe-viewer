@@ -88,38 +88,21 @@ export function slotUpgradeStats(slot, recipeByName) {
     return null;
 }
 
-// Steels repeat the previous extra item's effect this many more times
-const STEEL_REPEATS = { 'Double Steel': 2, '10-Fold Steel': 8 };
-
 function slotName(slot) {
     return slot instanceof CustomItem ? slot.baseRecipe.name : slot;
 }
 
-// Combined effect of extra items, applied in slot order:
-// - Double Steel / 10-Fold Steel add 2x / 8x the previous item's effect (once each)
-// - Object X reverses the effects of the items after it, until a steel is used
-// Community-reported rules; not verified against the game itself.
+// Combined effect of extra items, in slot order. Object X reverses its own and
+// later effects until a second one. Steels only repeat effects as upgrades, so
+// an inherited steel adds nothing beyond its own stats.
 export function extraItemEffects(slots, recipeByName) {
     const totals = {};
-    const add = (stats, times) => Object.entries(stats || {}).forEach(([stat, val]) => {
-        totals[stat] = (totals[stat] || 0) + val * times;
-    });
-    const usedSteels = new Set();
-    let previous = null;
     let sign = 1;
     slots.forEach(slot => {
-        const name = slotName(slot);
-        if (name === 'Object X') {
-            sign = -1;
-        } else if (STEEL_REPEATS[name]) {
-            if (!usedSteels.has(name)) add(previous, STEEL_REPEATS[name]);
-            usedSteels.add(name);
-            sign = 1;
-        } else {
-            const stats = slotUpgradeStats(slot, recipeByName);
-            previous = stats && Object.fromEntries(Object.entries(stats).map(([stat, val]) => [stat, val * sign]));
-            add(previous, 1);
-        }
+        if (slotName(slot) === 'Object X') sign = -sign;
+        Object.entries(slotUpgradeStats(slot, recipeByName) || {}).forEach(([stat, val]) => {
+            totals[stat] = (totals[stat] || 0) + val * sign;
+        });
     });
     return totals;
 }

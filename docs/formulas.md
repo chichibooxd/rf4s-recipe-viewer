@@ -26,9 +26,8 @@ baseStats(item) = non-zero combat stat columns of the item's row in the 'Equipme
 ```
 inheritedStats(item) = Σ upgradeStats(slot)  for each slot where item.inherited[i] is true
                        capped at the first 3 inherited slots
-Double Steel / 10-Fold Steel add 2x / 8x the previous extra item's effect (once each).
-Object X reverses the effects of later extra items until a steel is used.
-(Community-reported; not verified in-game.)
+Object X reverses its own and later effects; a second one undoes it.
+Double Steel / 10-Fold Steel repeat effects only as upgrades, never when inherited.
 
 slotUpgradeStats(slot) =
     slot is a crafted item  → that item's recipe.upgradeStats   (its own materials do NOT carry over)
@@ -93,8 +92,10 @@ useStats(item) = non-zero value columns of the item's row in the 'Item Use Value
 - **Data:** `Item Use Values` sheet.
 
 ```
-level     = floor(average of (ingredient level − 1)) + 1     dishes
-          = ceil(average of (ingredient level − 1)) + 1      medicine, cheese, yogurt, mayonnaise
+level     = floor(average of (ingredient level − 1)) + 1     dishes, over all ingredients
+          = ceil((Σ (level − 1) + extras) / recipe materials) + 1
+            medicine, cheese, yogurt, mayonnaise; inedible extras are left out
+spoiled   = a dish with any inedible ingredient has Failed Dish's base effects
 stat      = floor(base × (4096 + step × (level − 1)) / 4096)
 step      = 512 (12.5%) for most items; exceptions in js/models/game-tables.js
 ```
@@ -116,10 +117,11 @@ cookStats(item) = the '... cook' columns of the item's row in the 'Upgrade Value
   Cucumber `HP cook: 55, VIT cook: 2`).
 - **Source:** Kirbye2006, Part Two §3.
 
-### 2.3 Non-edible ingredients
+### 2.3 Extra and inedible ingredients
 
-A recipe's own required ingredients never unbalance it, and the app only allows
-inheritance on equipment, so no non-edible warning is shown.
+- Food and medicine take extra ingredients like equipment does.
+- "Inedible" is a flag in the game's item table (equipment and most materials), stored in
+  `js/models/game-tables.js`.
 
 ---
 
@@ -174,6 +176,7 @@ cost = 2 × L                                    L = recipe level
      + (L − skill) × k × L                      if skill < L
      + 400 × L − 29000                          if L ≥ 80 and not learned
      + for each extra item: difficulty, plus (difficulty − skill) × k × L if above skill
+       (medicine instead: the extra item's level)
 clamped to 10…99999
 ```
 
@@ -206,6 +209,5 @@ clamped to 10…99999
 
 - In-game, a recipe with 4+ materials promotes some of them to inherited slots at random
   (weighted by item ID); the app counts only items the player adds.
-- Steels and Object X are applied to inherited items. The game code applies them to
-  upgrade materials, which the app does not model, and halves repeated upgrade materials.
+- Upgrading (steel multipliers, halving of repeated materials) is not modelled.
 - The loadout has no item levels, so it omits the TLU bonus.

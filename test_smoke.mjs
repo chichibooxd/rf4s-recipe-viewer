@@ -498,7 +498,7 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         check('Salad at Lv.10 scales by 12.5% per level', levelled.includes('Dish Effects (Lv.10)') && levelled.includes('HP: 10625'));
         check('Salad shows Ingredient Cooking Effects', text.includes('Ingredient Cooking Effects') && text.includes('HP cook:'));
         const emptySlot = byId['detail-grid'].children.find(c => c.classList.contains('empty-fillable'));
-        check('food slots are NOT fillable (no inheritance on food)', !emptySlot);
+        check('food slots take extra ingredients', !!emptySlot);
         // Craft cost from planner max RP appears on production recipes
         check('recipe detail shows craft RP cost from planner', /Crafting costs \d+ RP/.test(text) && /max RP/.test(text));
         console.log('    Salad detail:', text.replace(/\s+/g, ' ').slice(0, 160));

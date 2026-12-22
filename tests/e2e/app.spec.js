@@ -86,6 +86,16 @@ test('dish level follows ingredient levels', async ({ page }) => {
     await expectNoSidewaysScroll(page);
 });
 
+test('add an extra ingredient to a dish', async ({ page }) => {
+    await openRecipe(page, 'Onigiri');
+    await page.locator('.detail-slot.empty-fillable').first().click();
+    await page.getByRole('searchbox', { name: 'Search by name' }).fill('Iron');
+    await page.locator('.recipe-item[data-name="Iron"]').first().click();
+    await expect(page.locator('#detail-title')).toHaveText('Onigiri');
+    await expect(page.locator('#stats-container')).toContainText('effects of a Failed Dish');
+    await expectNoSidewaysScroll(page);
+});
+
 test('character planner computes stats', async ({ page }) => {
     await page.getByRole('button', { name: 'Planner' }).click();
     await page.getByText('Other Skills').click();

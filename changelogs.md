@@ -4,6 +4,16 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v22] - 2026-12-22
+
+### Fixed
+- Inherited Double Steel and 10-Fold Steel no longer multiply anything; the game only
+  does that for upgrades. Object X now reverses from its own slot and a second one undoes it.
+
+### Added
+- Extra ingredients on food and medicine, counted in dish level, cooking effects and RP cost.
+- An inedible ingredient turns a dish's effects into a Failed Dish's.
+
 ## [v21] - 2026-12-22
 
 ### Changed
