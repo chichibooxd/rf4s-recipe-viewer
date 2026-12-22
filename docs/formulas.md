@@ -1,7 +1,9 @@
 # RF4S Recipe Viewer — Formula Reference
 
 Every calculation the app performs, its exact formula, the data it reads, and the
-community research it is based on. Data references are to the compressed dump in
+source it is based on. Where the game's code settles a question it is cited as
+"game code" ([game-code-findings.md](game-code-findings.md), read statically, not
+playtested). Data references are to the compressed dump in
 `data/data.json` (sheet names resolve via the global `strings` table). Community
 references are listed in full in [sources.md](sources.md).
 
@@ -42,35 +44,40 @@ required recipe materials contribute 0  (they are not inherited)
   ANelson (All Topics, Crafting section — Broadsword example: 3 extra Iron → DEF+3).
 - **Implementation:** `js/models/custom-item.js` (`inherited` flags, `inheritedStats`).
 
-### 1.3 Total Difficulty Used (TDU) tier bonus
+### 1.3 Total rarity bonus
 
 ```
-TDU = Σ difficulty(material)   over all 6 slots (required materials AND inherited items)
-      difficulty from the 'Diff' column of the 'Upgrade Values' sheet
+total rarity = Σ rarity of all items used (recipe materials and extras)
+               halved (rounded down) below skill 50
+rarity       = 'Rarity' column of the 'Item Values' sheet
 
-bonus = largest weapon tier ≤ TDU  →  ATK+   (weapons)
-      = largest craft tier   ≤ TDU  →  DEF+  (shields, headgear, armor, shoes, accessories)
-weapon tiers: 10 → +10, 30 → +30, 80 → +80, 150 → +150, 300 → +300, 500 → +500, 1000 → +1000, 2000 → +2000 ATK
-craft tiers:   3 → +3,  10 → +10, 20 → +20, 50 → +50, 90 → +90, 150 → +150, 400 → +400, 800 → +800 DEF
-
-The bonus only applies in-game when the corresponding skill is ≥ 50; the app shows it with that condition.
+thresholds:   25  50  75  100  125  150   175   200
+ATK items:    10  40  80  150  300  500  1000  2000
+M.ATK items:   5  15  35  100  159  400   950  1800
+DEF items:     3  10  20   50   90  150   400   800
+M.DEF items:   3  10  20   50   90  150   400   780
 ```
 
-- **Data:** `Diff` column of `Upgrade Values` (e.g. Iron = 2, Bronze = 15).
-- **Sources:** Kirbye2006 §6 (weapon tiers + crafting tiers 3/10/20/50), Anketam's
-  follow-up (craft tiers 90/150/400/800), NeoZephyre §II (bonuses "are not cumulative").
-- **Implementation:** `materialDifficulty`, `tduBonus` in `js/models/custom-item.js`.
+- Each item gets at most one bonus, to the stat flagged for it in the game's item
+  table. That flag is not in `data.json`; it is stored in `js/models/game-tables.js`.
+- There is no total-difficulty bonus.
+- **Source:** game code. **Implementation:** `totalRarityUsed`, `truBonus` in
+  `js/models/craft-calculator.js`.
 
-### 1.4 Total Level Used (TLU) tier bonus — NOT implemented
+### 1.4 Total Level Used (TLU) tier bonus
 
 ```
-TLU = Σ level(material)  — thresholds 30/60/90/120/150
-weapons: +10/+25/+70/+200/+700 ATK and +5/+10/+40/+180/+650 MATK
-craft:   +6/+15/+36/+180/+350 DEF and +5/+12/+28/+170/+350 MDEF
+TLU = Σ level(item used)
+      halved below skill 50, and halved again below skill 30
+
+thresholds:             30     60     90      120      150
+weapons and staves:  ATK 10/M 5  25/10  70/40  200/180  700/650
+other gear:          DEF  6/M 5  15/12  36/28  180/170  350/350
 ```
 
-- **Why not implemented:** per-item levels (1–10) are absent from the data dump.
-- **Sources:** Kirbye2006 §6; NeoZephyre §II (full tables incl. M.ATK/M.DEF).
+- Only the Crafting Planner applies it, since levels are entered there.
+- **Sources:** game code; the tiers match Kirbye2006 §6 and NeoZephyre §II.
+- **Implementation:** `totalLevelUsed`, `tluBonus` in `js/models/craft-calculator.js`.
 
 ---
 
@@ -83,11 +90,17 @@ useStats(item) = non-zero value columns of the item's row in the 'Item Use Value
                  (HP, RP, HP %, RP %, HP Max, RP Max, STR/INT/VIT, percentage buffs, resistances, perm bonuses)
 ```
 
-- Shown unscaled: in-game the dish's base effects scale with the dish level, and the
-  dish level is the **average of the ingredient levels** — per-item levels are not in the
-  dump, so exact scaling is not computed.
-- **Source:** Kirbye2006, Part Two §1–2 (level = average ingredient level; recipe
-  determines base stats).
+- **Data:** `Item Use Values` sheet.
+
+```
+level     = floor(average of (ingredient level − 1)) + 1     dishes
+          = ceil(average of (ingredient level − 1)) + 1      medicine, cheese, yogurt, mayonnaise
+stat      = floor(base × (4096 + step × (level − 1)) / 4096)
+step      = 512 (12.5%) for most items; exceptions in js/models/game-tables.js
+```
+
+- Ingredient levels are entered on the detail screen (1–10, default 1).
+- **Source:** game code. **Implementation:** `dishLevel`, `scaleUseStats`.
 
 ### 2.2 Ingredient cooking effects
 
@@ -125,26 +138,20 @@ levelStats[level] = row of the 'Level Up' sheet
 ### 3.2 Skill stat yields
 
 ```
-contribution(stat) per skill =
-    floor( yield × level × multiplier )
+contribution(stat) per skill = floor(yield × level) × multiplier
 
-yield  = the skill's per-level stat value from the 'Skill Stats' sheet (38 skills,
-         identified by row index; the craftSubClass column is unreliable)
-multiplier (HP)      = 1 + floor((level − 1) / 50)      — multiplier rises by 1 every 50 skill levels
-multiplier (STR/INT/VIT) = 1 + floor((level − 1) / 300) — rises by 1 every 300
-multiplier (RP)      = 1, with the level capped at 100  — RP yields cap at skill level 100
+yield  = the skill's per-level value from the 'Skill Stats' sheet (38 skills,
+         identified by row index; the craftSubClass column is unreliable),
+         snapped to the nearest 1/4096 as the game stores it
+multiplier (HP)          = ceil(level / 50)
+multiplier (STR/INT/VIT) = ceil(level / 300)
+multiplier (RP)          = 1, with the level capped at 100
 
 Final stat = levelStats[level].stat + Σ contributions over all skills
 ```
 
-- Per-skill contributions floor **individually** before summing (clepe's rounding rule).
-- The sheet stores the true in-game float values (e.g. `0.199951` for "0.2",
-  `0.099854` for "0.1", `0.299805` for "0.3") — slightly below the rounded table
-  values, which is what produces the documented rounding behavior.
-- **Data:** `Skill Stats` sheet. **Sources:** clepe (full table + multipliers +
-  cap/rounding rules); verified against his worked examples (Mining 50 → 75 HP;
-  Axe/Hammer 600 → 605 STR). The implementation gives 906 STR at 601; an earlier
-  version of this document said 1206. Neither has been checked against the game.
+- Rounding happens before the multiplier (game code). Axe/Hammer 601 gives 905 STR.
+- **Data:** `Skill Stats` sheet. **Sources:** clepe (table, multipliers, cap); game code.
 - **Implementation:** `computeCharacterStats` in `js/components/planner.js`.
 
 ### 3.3 Derived combat stats
@@ -159,33 +166,26 @@ M.DEF = floor(VIT / 2)(1 VIT = +0.5 M.DEF)
 - Equipment ATK/DEF/MATK/MDEF add on top of these.
 - **Source:** clepe §"Stats: What are they?".
 
-### 3.4 Craft RP cost
+### 3.4 Craft RP cost (recipe detail)
 
 ```
-craftRpCost(action, maxRP) = flat + round(maxRP × pct)
-
-action        flat RP   % of max RP      source row
-Forge         16        6.349206349206%  'Skill Action Exp' (Action = "Forge")
-Craft         16        6.349206349206%  (Action = "Craft")
-Mix (Chem.)   12        4.761904761905%  (Action = "Mix")
-Cook           5        3.809523809524%  (Action = "Cook")
-
-crafts until empty = floor(maxRP / craftRpCost)
+k    = 2, +1 if the recipe is not learned, +1 if the item has never been made
+cost = 2 × L                                    L = recipe level
+     + (L − skill) × k × L                      if skill < L
+     + 400 × L − 29000                          if L ≥ 80 and not learned
+     + for each extra item: difficulty, plus (difficulty − skill) × k × L if above skill
+clamped to 10…99999
 ```
 
-- **Data:** `Skill Action Exp` sheet (RP Cost + RP % Cost columns). The exact
-  integer rounding (floor vs round) is not documented; `Math.round` is used.
-- **Implementation:** `parseCraftCosts`, `craftRpCost` in `js/components/planner.js`.
+- The craft fails if the cost is above max RP. Above current but within max RP, the
+  difference comes out of HP.
+- The two buffs that lower the cost (1/16 and 1/8) are not modelled.
+- **Source:** game code. **Implementation:** `craftRpCost` in `js/models/craft-calculator.js`.
 
-### 3.5 Craft success percentage & XP gained — NOT implemented
+### 3.5 Success and XP
 
-- The `Skill Action Exp` rows for Forge/Craft/Mix/Cook carry `Skill XP = 0`, and no
-  success-rate or XP formula is published in the guides or present in the dump —
-  both are in-game logic. The `Skill Level Up` sheet (99 rows) does provide the
-  XP-to-next-level thresholds, so once the per-craft XP formula is known, level-up
-  prediction becomes fully data-supported.
-- **Sources:** Kirbye2006, NeoZephyre, ANelson (none publish the formulas);
-  see `plan/all-in-one-roadmap.md` §4–5.
+- There is no random success roll. XP formulas are known
+  ([game-code-findings.md](game-code-findings.md) §5) but not yet shown in the app.
 
 ---
 
@@ -196,21 +196,16 @@ crafts until empty = floor(maxRP / craftRpCost)
 | `Equipment List`         | base combat stats (baseStats)                   |
 | `Upgrade Values`         | upgrade effects, cooking effects, difficulty    |
 | `Item Use Values`        | dish/medicine base effects, edibility           |
-| `Item Values`            | ingredient/equipment item registry              |
+| `Item Values`            | item registry, item IDs, rarity                 |
 | `Craft/Forge/Cook & Chem Recipes` | recipes, materials, levels, subtypes   |
 | `Level Up`               | character base stats + per-level gains          |
 | `Skill Stats`            | per-skill stat yields (38 skills)               |
-| `Skill Action Exp`       | craft RP costs (flat + % of max RP)             |
 | `Skill Level Up`         | XP-to-next-level thresholds (planner future use)|
 
 ## 5. Known approximations
 
-- Craft RP cost integer rounding (`Math.round`) — exact game rounding undocumented.
-- Dish base effects shown unscaled (level scaling needs ingredient levels, absent from
-  the dump).
-- In-game, recipes with 4+ required materials randomly promote one of them to an
-  "extra" item; the app deterministically counts only player-inherited slots.
-- TDU bonus is added only when the Planner's skill level is 50+ (otherwise a note shows it).
-- Crafting RP cost ignores recipe level vs skill level (formula unknown).
-- Total Rarity bonus is not modelled. (The app cannot know
-  the player's skill).
+- In-game, a recipe with 4+ materials promotes some of them to inherited slots at random
+  (weighted by item ID); the app counts only items the player adds.
+- Steels and Object X are applied to inherited items. The game code applies them to
+  upgrade materials, which the app does not model, and halves repeated upgrade materials.
+- The loadout has no item levels, so it omits the TLU bonus.

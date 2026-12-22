@@ -1,5 +1,6 @@
 import assert from 'node:assert';
-import { CustomItem, inheritedStats, extraItemEffects, materialDifficulty, tduBonus, slotUpgradeStats, sumStats } from './js/models/custom-item.js';
+import { CustomItem, inheritedStats, extraItemEffects, slotUpgradeStats, sumStats } from './js/models/custom-item.js';
+import { totalLevelUsed, totalRarityUsed, tluBonus, truBonus, craftRpCost, dishLevel, scaleUseStats } from './js/models/craft-calculator.js';
 
 function runTests() {
     console.log("Running CustomItem tests...");
@@ -93,21 +94,35 @@ function runTests() {
     // inherited slot 1 = crafted item with upgradeStats ATK 5; its own slots (Gold/Iron) do not carry over
     assert.deepStrictEqual(res.stats, { ATK: 5 });
 
-    // Test 8: materialDifficulty — all materials (recipe + inherited) count
-    const diffData = new Map([
-        ['Iron', { difficulty: 2 }],
-        ['Bronze', { difficulty: 2 }],
-        ['Silver', { difficulty: 4 }]
-    ]);
-    assert.strictEqual(materialDifficulty(reconstructed, diffData), 8); // Iron(2) + Bronze(2) + Silver(4) + nested item(0)
+    // Test 8: skill level reduces the stored totals
+    assert.strictEqual(totalLevelUsed([10, 10, 10, 3], 50), 33);
+    assert.strictEqual(totalLevelUsed([10, 10, 10, 3], 49), 16);
+    assert.strictEqual(totalLevelUsed([10, 10, 10, 3], 29), 8);
+    assert.strictEqual(totalRarityUsed([13, 13, 1], 50), 27);
+    assert.strictEqual(totalRarityUsed([13, 13, 1], 49), 13);
 
-    // Test 9: tduBonus tiers
-    assert.strictEqual(tduBonus(4, true), 0);
-    assert.strictEqual(tduBonus(10, true), 10);
-    assert.strictEqual(tduBonus(45, true), 30);
-    assert.strictEqual(tduBonus(2000, true), 2000);
-    assert.strictEqual(tduBonus(49, false), 20);
-    assert.strictEqual(tduBonus(800, false), 800);
+    // Test 9: bonus tiers go to the stat the item is flagged for
+    const BROADSWORD = 328; // an ATK item in the game table
+    assert.deepStrictEqual(truBonus(24, BROADSWORD), {});
+    assert.deepStrictEqual(truBonus(25, BROADSWORD), { ATK: 10 });
+    assert.deepStrictEqual(truBonus(200, BROADSWORD), { ATK: 2000 });
+    assert.deepStrictEqual(tluBonus(30, BROADSWORD), { ATK: 10, MATK: 5 });
+    assert.deepStrictEqual(truBonus(30, -1), {});
+
+    // RP cost
+    assert.strictEqual(craftRpCost({ recipeLevel: 10, skillLevel: 10 }), 20);
+    assert.strictEqual(craftRpCost({ recipeLevel: 10, skillLevel: 1 }), 200);
+    assert.strictEqual(craftRpCost({ recipeLevel: 10, skillLevel: 1, learned: false, madeBefore: false }), 380);
+    assert.strictEqual(craftRpCost({ recipeLevel: 1, skillLevel: 99 }), 10); // minimum
+    assert.strictEqual(craftRpCost({ recipeLevel: 90, skillLevel: 99, learned: false }), 7180);
+    assert.strictEqual(craftRpCost({ recipeLevel: 10, skillLevel: 10, extras: [{ difficulty: 4 }, { difficulty: 15 }] }), 20 + 4 + 15 + 5 * 2 * 10);
+
+    // Dish level and base effects
+    assert.strictEqual(dishLevel([1, 2], { skill: 'Cooking', name: 'Salad' }), 1);
+    assert.strictEqual(dishLevel([1, 2], { skill: 'Chemistry', name: 'Recovery Potion' }), 2);
+    assert.strictEqual(dishLevel([10, 10], { skill: 'Cooking', name: 'Salad' }), 10);
+    assert.deepStrictEqual(scaleUseStats({ HP: 1000 }, 10, 286), { HP: 2125 });
+    assert.deepStrictEqual(scaleUseStats({ HP: 1000 }, 1, 286), { HP: 1000 });
 
     // Test 10: sumStats and slotUpgradeStats
     assert.deepStrictEqual(sumStats({ ATK: 5 }, { DEF: 1 }, { ATK: 2 }), { ATK: 7, DEF: 1 });

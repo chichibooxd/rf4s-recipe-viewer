@@ -168,7 +168,7 @@ const IDS = ['input-grid', 'recipe-list', 'detail-grid', 'detail-title', 'back-b
     'pick-banner', 'pick-banner-text', 'pick-cancel-btn', 'loadout-slots', 'loadout-stats-grid',
     'share-loadout-btn', 'import-loadout-btn', 'code-modal', 'code-textarea', 'code-modal-status',
     'code-modal-title', 'code-copy-btn', 'code-import-btn', 'code-close-btn',
-    'planner-skills', 'planner-stats', 'planner-costs', 'planner-level', 'planner-notes',
+    'planner-skills', 'planner-stats', 'planner-level',
     'craft-planner-container'];
 IDS.forEach(id => { if (!byId[id]) byId[id] = makeEl('div'); });
 byId['pick-banner'].hidden = true; // ui.html starts with hidden attribute
@@ -261,7 +261,7 @@ if (emptySlot) {
 fire(byId['back-btn'], 'click');
 check('back returns to search', location.hash === '#/search' && byId['search-screen'].classList.contains('active'));
 
-// Planner skill level used to unlock the Total Difficulty bonus
+// Planner skill level, which affects the total rarity bonus and RP cost
 function setSkill(name, level) {
     const find = root => {
         for (const child of root.children) {
@@ -326,17 +326,12 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         const detailText = byId['stats-container'].children.map(c => c.textContent).join(' ');
         check('no Inheritance Effects section (recipe materials contribute nothing)', !detailText.includes('Inheritance Effects'));
         fire(byId['equip-btn'], 'click');
-        const lockedText = byId['loadout-stats-grid'].children.map(c => c.textContent).join(' ');
-        check('TDU bonus withheld below skill 50', /ATK:\s*58/.test(lockedText) && lockedText.includes('Not included until'));
-        setSkill('Forging', 50);
-        api.refreshLoadout();
         const boxes = byId['loadout-stats-grid'].children.map(c => c.textContent).join(' ');
-        // base ATK 58/Diz 3, no DEF at all; recipe Iron/Bronze DEF not counted;
-        // TDU 19 (Iron2+Iron2+Bronze15) >= 10 grants the +10 ATK tier bonus
+        // base ATK 58/Diz 3, no DEF at all; recipe Iron/Bronze DEF not counted,
+        // and three common materials are far below the first rarity tier (25)
         check('recipe materials do not add stats (DEF 0)', /DEF:\s*0/.test(boxes));
-        check('TDU bonus applied (+10 ATK at skill >= 50)', /ATK:\s*68/.test(boxes) && boxes.includes('Total Difficulty bonus'));
+        check('no rarity bonus below total rarity 25', /ATK:\s*58/.test(boxes) && !boxes.includes('total rarity'));
         console.log('    Steel Edge totals (no inheritance):', boxes.replace(/\s+/g, ' ').slice(0, 140));
-        setSkill('Forging', 0);
     } else {
         check('Steel Edge found', false);
     }
@@ -428,14 +423,27 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
     check('material level inputs present', levelInputs.length === 3);
     levelInputs.forEach(input => { input.value = '10'; fire(input, 'change', { target: input }); });
     const tluText = resultsText();
-    check('TLU 30 grants +10 ATK/+5 MATK', tluText.includes('TLU ATK: +10') && tluText.includes('TLU MATK: +5'));
-    check('skill < 50 warning shown', tluText.includes('apply at skill ≥ 50'));
-    check('TLU value shown', tluText.includes('TLU: 30'));
+    check('TLU is quartered below skill 30', !tluText.includes('TLU ATK') && tluText.includes('TLU: 7'));
+    check('skill < 50 warning shown', tluText.includes('Below skill 50'));
 
     // skill ≥ 50 removes the warning
     skillInput.value = '50';
     fire(skillInput, 'change', { target: skillInput });
-    check('skill ≥ 50 removes warning', !resultsText().includes('apply at skill ≥ 50'));
+    check('skill ≥ 50 removes warning', !resultsText().includes('Below skill 50'));
+    check('TLU 30 grants +10 ATK/+5 MATK at skill 50', resultsText().includes('TLU: 30') &&
+        resultsText().includes('TLU ATK: +10') && resultsText().includes('TLU MATK: +5'));
+
+    // RP cost follows the recipe level, skill and the two toggles
+    const cost = () => Number(resultsText().match(/Crafting costs (\d+) RP/)?.[1]);
+    const learnedCost = cost();
+    const learned = findInput(panel, 'Recipe learned');
+    learned.checked = false;
+    skillInput.value = '1';
+    fire(learned, 'change', { target: learned });
+    check('unlearned recipe at skill 1 costs more', cost() > learnedCost);
+    skillInput.value = '50';
+    learned.checked = true;
+    fire(learned, 'change', { target: learned });
 
     // elemental stone
     elementSelect.value = 'Fire';
@@ -480,12 +488,19 @@ check('api exposes isPickMode', typeof api.isPickMode === 'function');
         fire(byId['recipe-list'], 'click', { target: salad });
         check('Salad detail open', byId['detail-title'].textContent === 'Salad');
         const text = byId['stats-container'].children.map(c => c.textContent).join(' ');
-        check('Salad shows Dish Effects (base)', text.includes('Dish Effects (base)') && text.includes('HP: 5000'));
+        check('Salad shows Dish Effects at level 1', text.includes('Dish Effects (Lv.1)') && text.includes('HP: 5000'));
+        const all = root => [root, ...(root.children || []).flatMap(all)];
+        all(byId['stats-container']).filter(el => el.getAttribute?.('aria-label')?.endsWith(' level')).forEach(input => {
+            input.value = '10';
+            fire(input, 'change', { target: input });
+        });
+        const levelled = all(byId['stats-container']).map(el => el.textContent).join(' ');
+        check('Salad at Lv.10 scales by 12.5% per level', levelled.includes('Dish Effects (Lv.10)') && levelled.includes('HP: 10625'));
         check('Salad shows Ingredient Cooking Effects', text.includes('Ingredient Cooking Effects') && text.includes('HP cook:'));
         const emptySlot = byId['detail-grid'].children.find(c => c.classList.contains('empty-fillable'));
         check('food slots are NOT fillable (no inheritance on food)', !emptySlot);
         // Craft cost from planner max RP appears on production recipes
-        check('recipe detail shows craft RP cost from planner', /Crafting costs \d+ RP/.test(text) && /planner max RP/.test(text));
+        check('recipe detail shows craft RP cost from planner', /Crafting costs \d+ RP/.test(text) && /max RP/.test(text));
         console.log('    Salad detail:', text.replace(/\s+/g, ' ').slice(0, 160));
     } else {
         check('Salad found', false);
@@ -591,7 +606,6 @@ hashListeners.forEach(fn => fn());
     };
 
     const statsText = () => byId['planner-stats'].children.map(c => c.textContent).join(' ');
-    const costsText = () => byId['planner-costs'].children.map(c => c.textContent).join(' ');
 
     // Level 1, no skills → clepe's base stats
     check('planner: L1 base HP 25', /HP:\s*25/.test(statsText()));
@@ -609,14 +623,15 @@ hashListeners.forEach(fn => fn());
         check('planner: Mining 50 → RP 106', /RP:\s*106/.test(statsText()));
     }
 
-    // Craft RP costs at current max RP (56 at L1): Forge 16 + 4% = 20
-    check('planner: Forge RP cost shown', /Forging:\s*\d+ RP/.test(costsText()));
-    const forgeCost = parseInt(costsText().match(/Forging:\s*(\d+)/)?.[1] || '0', 10);
-    const cookCost = parseInt(costsText().match(/Cooking:\s*(\d+)/)?.[1] || '999', 10);
-    check('planner: cook cost cheaper than forge', cookCost < forgeCost);
+    // Axe/Hammer 601 rounds down before the multiplier: 5 base + 300 * 3
+    mining.value = '0';
+    const axe = findInput(byId['planner-skills'], 'Axe/Hammer level');
+    axe.value = '601';
+    fire(axe, 'change', { target: axe });
+    check('planner: Axe/Hammer 601 → STR 905', /STR:\s*905/.test(statsText()));
 
     // pure functions also verified directly
-    const { parseLevelUp, parseSkillStats, computeCharacterStats, craftRpCost } =
+    const { parseLevelUp, parseSkillStats, computeCharacterStats } =
         await import(APP + 'js/components/planner.js');
     const raw = JSON.parse(readFileSync(APP + 'data/data.json', 'utf8'));
     const levels = parseLevelUp(raw);
@@ -628,7 +643,6 @@ hashListeners.forEach(fn => fn());
     const zeros = skills.map(() => 0);
     const base = computeCharacterStats(1, zeros, levels, skills);
     check('planner: computeCharacterStats base matches data', base.hp === 25 && base.rp === 56 && base.str === 5 && base.int === 5 && base.vit === 4);
-    check('planner: craftRpCost Forge@56 = 20', craftRpCost({ flat: 16, pct: 0.06349206349206349 }, 56) === 20);
 }
 
 // --- 10. Stat glossary + tooltip ---

@@ -134,30 +134,6 @@ export function inheritedStats(item, recipeByName, maxExtra = 3) {
     return { stats: extraItemEffects(extras, recipeByName), count: extras.length };
 }
 
-// Total Difficulty Used (TDU): sum of the difficulty of every material
-// used to make the item (recipe materials + inherited items).
-export function materialDifficulty(item, recipeByName) {
-    let total = 0;
-    for (let i = 0; i < 6; i++) {
-        const slot = item.slots[i];
-        if (slot == null) continue;
-        const recipe = slot instanceof CustomItem ? slot.baseRecipe : (recipeByName ? recipeByName.get(slot) : null);
-        if (recipe && recipe.difficulty) total += recipe.difficulty;
-    }
-    return total;
-}
-
-export const BONUS_SKILL_LEVEL = 50;
-
-// Total Difficulty Used tier bonus (applies at skill level >= 50).
-// Weapons gain ATK, other equipment gains DEF.
-export function tduBonus(difficulty, isWeapon) {
-    const weaponTiers = [10, 30, 80, 150, 300, 500, 1000, 2000];
-    const craftTiers = [3, 10, 20, 50, 90, 150, 400, 800];
-    const tiers = isWeapon ? weaponTiers : craftTiers;
-    return tiers.reduce((bonus, tier) => (difficulty >= tier ? tier : bonus), 0);
-}
-
 // Sum numeric stat maps into a single stat map.
 export function sumStats(...sources) {
     const totals = {};

@@ -4,6 +4,24 @@ All notable changes to RF4 Recipe Viewer are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to a cache-bumped version scheme (`rf4-recipes-vN` in `sw.js`).
 
+## [v20] - 2026-12-22
+
+Formulas below were read from the game's code (see `docs/game-code-findings.md`).
+
+### Fixed
+- The equipment bonus comes from total rarity, not total difficulty, and applies at any
+  skill level (halved below 50).
+- TLU is halved below skill 50 and quartered below 30, instead of being left out.
+- Craft RP cost depends on recipe level, skill and added items, not on max RP.
+- Skill stat yields round down before the multiplier.
+
+### Added
+- Ingredient levels on food and medicine, scaling their base effects.
+- "Recipe learned" and "Made this item before" in the Crafting Planner.
+
+### Removed
+- The Planner tab's per-skill craft cost list, which used the wrong formula.
+
 ## [v19] - 2026-12-21
 
 ### Changed

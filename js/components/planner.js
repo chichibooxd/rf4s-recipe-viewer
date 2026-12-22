@@ -1,7 +1,6 @@
-// Character Planner: skill levels → HP/RP/STR/INT/VIT, craft RP costs.
-// Formulas follow clepe's Stats Guide (GameFAQs FAQ 74139); base values
-// and per-skill yields come from the data dump's Level Up / Skill Stats /
-// Skill Action Exp sheets.
+// Character Planner: skill levels → HP/RP/STR/INT/VIT.
+// Base values and per-skill yields come from the data dump's Level Up / Skill
+// Stats sheets; the rounding follows the game's code.
 
 // Canonical skill order of the Skill Stats sheet (38 rows), verified
 // against the ID sequence and clepe's table. The craftSubClass column
@@ -75,43 +74,20 @@ export function parseSkillStats(rawData) {
     return skillStats;
 }
 
-export function parseCraftCosts(rawData) {
-    const strings = rawData.strings;
-    const sheets = rawData.data;
-    const sheetRows = sheets[stringIndex(rawData, 'Skill Action Exp')];
-    if (!sheetRows) return {};
-    const headers = sheetRows[0].map(id => strings[id]);
-    const actionColumnIndex = headers.indexOf('Action');
-    const flatCostColumnIndex = headers.indexOf('RP Cost');
-    const pctCostColumnIndex = headers.indexOf('RP % Cost');
-    const craftCostsByAction = {};
-    for (let i = 1; i < sheetRows.length; i++) {
-        const row = sheetRows[i];
-        if (actionColumnIndex === -1 || actionColumnIndex >= row.length || !row[actionColumnIndex]) continue;
-        const action = strings[row[actionColumnIndex]];
-        if (action !== 'Forge' && action !== 'Craft' && action !== 'Mix' && action !== 'Cook') continue;
-        if (craftCostsByAction[action]) continue; // keep the first occurrence
-        craftCostsByAction[action] = {
-            flat: flatCostColumnIndex !== -1 && flatCostColumnIndex < row.length ? row[flatCostColumnIndex] : 0,
-            pct: pctCostColumnIndex !== -1 && pctCostColumnIndex < row.length ? row[pctCostColumnIndex] : 0
-        };
-    }
-    return craftCostsByAction;
-}
-
 function stringIndex(rawData, name) {
     return rawData.strings.indexOf(name);
 }
 
 // --- Stat calculation ---
 
-// Per-skill stat contribution. Yields floor individually before summing
-// (clepe's rounding rule); HP yields double every 50 skill levels, STR/INT/VIT
-// every 300; RP caps at skill level 100.
+// Per-skill stat contribution. The game stores yields in 4096ths and rounds
+// down before applying the multiplier: HP steps up every 50 skill levels,
+// STR/INT/VIT every 300, and RP stops at skill level 100.
 function skillStatContribution(yieldPerLevel, skillLevel, multiplierInterval, levelCap) {
+    const exactYield = Math.round(yieldPerLevel * 4096) / 4096;
     const cappedLevel = levelCap ? Math.min(skillLevel, levelCap) : skillLevel;
-    const multiplier = 1 + Math.floor((skillLevel - 1) / multiplierInterval);
-    return Math.floor(yieldPerLevel * cappedLevel * multiplier);
+    const multiplier = Math.max(1, Math.ceil(skillLevel / multiplierInterval));
+    return Math.floor(exactYield * cappedLevel) * multiplier;
 }
 
 export function computeCharacterStats(level, skillLevels, levelStats, skillStats) {
@@ -134,21 +110,8 @@ export function computeCharacterStats(level, skillLevels, levelStats, skillStats
     return totals;
 }
 
-export function craftRpCost(cost, maxRp) {
-    return cost.flat + Math.round(maxRp * cost.pct);
-}
-
-// Action key per skill (matches the Skill Action Exp sheet)
-const SKILL_ACTION = {
-    Forging: 'Forge',
-    Crafting: 'Craft',
-    Chemistry: 'Mix',
-    Cooking: 'Cook'
-};
-
 // Shared state so the recipe detail can show craft costs from the planner
 let lastComputedStats = null;
-let craftCostsByAction = {};
 let lastSkillLevels = null;
 
 export function getPlannerMaxRp() {
@@ -160,27 +123,15 @@ export function getSkillLevel(skillName) {
     return lastSkillLevels ? (lastSkillLevels[skillName] || 0) : 0;
 }
 
-// RP cost to craft the given skill with the planner's current max RP
-export function getCraftRpCostForSkill(skill) {
-    const maxRp = getPlannerMaxRp();
-    const action = SKILL_ACTION[skill];
-    if (maxRp === null || !action || !craftCostsByAction[action]) return null;
-    return craftRpCost(craftCostsByAction[action], maxRp);
-}
-
 // --- UI ---
 
 export function initPlanner(rawData) {
     const levelStats = parseLevelUp(rawData);
     const skillStats = parseSkillStats(rawData);
-    const craftCosts = parseCraftCosts(rawData);
-    craftCostsByAction = craftCosts;
 
     const skillsContainer = document.getElementById('planner-skills');
     const statsGrid = document.getElementById('planner-stats');
-    const costsGrid = document.getElementById('planner-costs');
     const levelInput = document.getElementById('planner-level');
-    const notes = document.getElementById('planner-notes');
 
     // Keyed by skill name so UI grouping never breaks the canonical order
     const skillInputs = new Map();
@@ -256,23 +207,6 @@ export function initPlanner(rawData) {
         });
         statsGrid.appendChild(boxFragment);
 
-        // Craft RP costs
-        costsGrid.replaceChildren();
-        const actionSkillNames = {
-            Forge: 'Forging', Craft: 'Crafting', Mix: 'Chemistry', Cook: 'Cooking'
-        };
-        Object.entries(craftCosts).forEach(([action, cost]) => {
-            const rpCost = craftRpCost(cost, computedStats.rp);
-            const costBox = document.createElement('div');
-            costBox.className = 'stat-box';
-            const nameLabel = document.createElement('strong');
-            nameLabel.textContent = `${actionSkillNames[action]}:`;
-            costBox.appendChild(nameLabel);
-            costBox.appendChild(document.createTextNode(` ${rpCost} RP (${Math.floor(computedStats.rp / rpCost)} crafts)`));
-            costsGrid.appendChild(costBox);
-        });
-
-        notes.textContent = 'Craft success percentage and XP gained per craft are not yet available — those formulas are game logic and still under research.';
     }
 
     // Persist the planner state so it survives reloads

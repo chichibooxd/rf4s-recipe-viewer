@@ -163,6 +163,7 @@ input[type="search"], input[type="number"], select, textarea {
 .craft-field input[type="number"] { width: 72px; text-align: right; }
 .craft-field select { flex: 1; }
 .craft-material-list { display: flex; flex-direction: column; gap: 6px; }
+.dish-levels { padding: 0 12px; margin-bottom: 8px; }
 .craft-material-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .craft-material-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .craft-material-row input[type="number"] { width: 62px; text-align: right; }
@@ -204,14 +205,13 @@ input[type="search"], input[type="number"], select, textarea {
 /* ---------- Character planner ---------- */
 .planner-body { padding: 12px; display: flex; flex-direction: column; gap: 16px; }
 .planner-section h3 { margin-bottom: 8px; }
-.planner-hint, .planner-notes { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+.planner-hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
 .planner-level-row { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .planner-level-row input { flex: 1; font-size: 16px; }
 .planner-group { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; }
 .planner-skill-list { padding: 0 13px 13px; display: flex; flex-direction: column; gap: 6px; }
 .planner-skill { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
 .planner-skill input { width: 80px; text-align: right; }
-#planner-costs { grid-template-columns: 1fr; }
 
 /* ---------- Tab bar ---------- */
 #bottom-nav { display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }

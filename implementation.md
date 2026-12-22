@@ -46,13 +46,14 @@ The `data.json` format is produced by an external conversion script (see `specs.
 ## Frontend Logic (`js/components/recipe-viewer.js` & `loadout-builder.js`)
 1. **Fetching & Decoding:** Fetches `data/data.json`, resolves string IDs, and reconstructs
    readable recipe objects with properties: `id`, `skill`, `type`, `subtype`, `name`, `level`,
-   `materials`, `baseStats`, `upgradeStats`, `useStats`, `cookStats`, and `difficulty`.
+   `materials`, `baseStats`, `upgradeStats`, `useStats`, `cookStats`, `difficulty`,
+   `rarity`, and `itemId`.
    - `baseStats`/`upgradeStats` come from the `Equipment List` and `Upgrade Values` sheets
      (combat stats; `upgradeStats` = the item's upgrade effect when used as a material).
    - `useStats` comes from `Item Use Values` (base effects of dishes/medicine/usable items).
    - `cookStats` comes from the `Upgrade Values` cook columns (hidden ingredient cooking
      effects that always apply when used in a recipe).
-   - `difficulty` is the `Diff` column (feeds the Total Difficulty Used bonus).
+   - `difficulty` is the `Diff` column (raises the RP cost of adding the item).
    Non-craftable items are added from the `Item Values` sheet (plus any leftover
    materials/equipment) as `Ingredient`/`Equipment` items.
 2. **Skill Routing:** Differentiates 'Cooking' and 'Chemistry' skills (shared raw sheet) by
@@ -71,30 +72,27 @@ The `data.json` format is produced by an external conversion script (see `specs.
 6. **Stat model (game-accurate):**
    - Equipment totals = recipe `baseStats` + `upgradeStats` of **player-inherited slots only**
      (capped at 3 extra items, as in-game; the recipe's required materials add no stats) +
-     the **Total Difficulty Used (TDU) tier bonus** (+10…+2000 ATK weapons, +3…+800 DEF other
-     equipment; applies at skill ≥ 50). TDU = sum of `difficulty` over all materials used.
+     the **total rarity bonus** (see [docs/formulas.md](docs/formulas.md) §1.3).
    - Inherited crafted items contribute their own `upgradeStats` only (their materials do not
      carry over). Inherited slots are tracked per-slot on `CustomItem` and derived on import
      by comparing against the recipe defaults.
-   - Total Level Used (TLU) tier bonuses are **not** computed: per-item levels (1–10) are not
-     present in this dataset.
-   - Dishes/medicine detail shows `useStats` (Dish Effects, unscaled — dish level = average
-     ingredient level is not computable without item levels) plus the summed `cookStats` of the
-     ingredients (Ingredient Cooking Effects).
+   - Total Level Used (TLU) bonuses need item levels, so only the Crafting Planner applies them.
+   - Dishes/medicine show `useStats` scaled by the dish level from the entered ingredient
+     levels, plus the summed `cookStats` of the ingredients.
 7. **Loadout Editor:** 6 slots (Weapon, Shield, Headgear, Armor, Shoes, Accessory). Weapon
    subtypes map to the Weapon slot. Export/import uses a Base64(URI-encoded JSON) code via an
    in-app modal.
 8. **Character Planner** (`js/components/planner.js`): parses the `Level Up` sheet (base
    stats + per-level gains), the `Skill Stats` sheet (38 per-skill stat yields, named by
-   row index — the `craftSubClass` column is unreliable), and the `Skill Action Exp` sheet
-   (craft RP costs). Stat math follows clepe's Stats Guide: HP yields step up every 50 skill
-   levels, STR/INT/VIT every 300, RP caps at skill 100; per-skill contributions floor
-   individually. Craft cost = flat RP + % of max RP.
+   row index — the `craftSubClass` column is unreliable). Stat math: HP yields step up every
+   50 skill levels, STR/INT/VIT every 300, RP caps at skill 100; each skill's yield is
+   rounded down before the multiplier.
 9. **Crafting Planner** (on equipment recipe details): interactive prediction with
    material level inputs (1–10), Extra/inheritance checkboxes (max 3), skill level,
    elemental-stone element, core detection, and Light Ore / same-category **override**
-   of base stats. Computes TLU (user-entered levels) + TDU tier bonuses and totals;
-   TLU/TDU flagged below skill 50. Base weapon elements come from the `Attribute`
-   column of the `Equipment List` sheet. `js/models/craft-calculator.js` holds the
-   TLU tiers, elemental-stone constants, and core detection.
-10. **Service Worker:** network-first with cache fallback; cache version `rf4-recipes-v19`.
+   of base stats. Computes the TLU and total rarity bonuses, totals, and the RP cost
+   (with "Recipe learned" / "Made this item before" toggles). Base weapon elements come from
+   the `Attribute` column of the `Equipment List` sheet. `js/models/craft-calculator.js` holds
+   the crafting and cooking formulas; `js/models/game-tables.js` the two per-item values read
+   from the game that `data.json` lacks.
+10. **Service Worker:** network-first with cache fallback; cache version `rf4-recipes-v20`.

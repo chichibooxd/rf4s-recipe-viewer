@@ -1,30 +1,88 @@
-// Crafting-plan calculator: TLU (Total Level Used) bonuses, elemental
-// stones, and core resistances. Formulas follow Kirbye2006 §6 and
-// NeoZephyre's Blacksmith guide (GameFAQs 67717309 / 68229810).
+// Crafting and cooking formulas: level and rarity bonuses, RP cost, dish
+// level, elemental stones and core resistances. The numbers were read from the
+// game's code (docs/game-code-findings.md).
+import { BONUS_STATS, LEVEL_STEPS } from './game-tables.js';
 
-// Total Level Used tiers (bonuses are not cumulative — the largest
-// reached tier applies). Weapons gain ATK/MATK, crafted gear DEF/MDEF.
-const TLU_WEAPON_TIERS = [
-    { tlu: 30, atk: 10, matk: 5 },
-    { tlu: 60, atk: 25, matk: 10 },
-    { tlu: 90, atk: 70, matk: 40 },
-    { tlu: 120, atk: 200, matk: 180 },
-    { tlu: 150, atk: 700, matk: 650 }
-];
-const TLU_CRAFT_TIERS = [
-    { tlu: 30, def: 6, mdef: 5 },
-    { tlu: 60, def: 15, mdef: 12 },
-    { tlu: 90, def: 36, mdef: 28 },
-    { tlu: 120, def: 180, mdef: 170 },
-    { tlu: 150, def: 350, mdef: 350 }
-];
+// A crafted item gets one hidden bonus for its Total Level Used (TLU) and one
+// for its Total Rarity Used (TRU): the largest tier each total reaches.
+const TLU_TIERS = [30, 60, 90, 120, 150];
+const TLU_BONUS = {
+    ATK: [10, 25, 70, 200, 700],
+    MATK: [5, 10, 40, 180, 650],
+    DEF: [6, 15, 36, 180, 350],
+    MDEF: [5, 12, 28, 170, 350]
+};
+const TRU_TIERS = [25, 50, 75, 100, 125, 150, 175, 200];
+const TRU_BONUS = {
+    ATK: [10, 40, 80, 150, 300, 500, 1000, 2000],
+    MATK: [5, 15, 35, 100, 159, 400, 950, 1800],
+    DEF: [3, 10, 20, 50, 90, 150, 400, 800],
+    MDEF: [3, 10, 20, 50, 90, 150, 400, 780]
+};
 
-export function tluBonus(totalLevelUsed, isWeapon) {
-    const tiers = isWeapon ? TLU_WEAPON_TIERS : TLU_CRAFT_TIERS;
-    const reached = tiers.filter(tier => totalLevelUsed >= tier.tlu).pop();
+// The totals stored on the item, which lower crafting skill reduces
+export function totalLevelUsed(levels, skillLevel) {
+    let total = levels.reduce((sum, level) => sum + level, 0);
+    if (skillLevel < 50) total = Math.floor(total / 2);
+    if (skillLevel < 30) total = Math.floor(total / 2);
+    return total;
+}
+
+export function totalRarityUsed(rarities, skillLevel) {
+    const total = rarities.reduce((sum, rarity) => sum + rarity, 0);
+    return skillLevel < 50 ? Math.floor(total / 2) : total;
+}
+
+function tierBonus(total, tiers, table, stats) {
+    const reached = tiers.filter(tier => total >= tier).length;
     if (!reached) return {};
-    const { tlu, ...bonus } = reached;
-    return bonus;
+    return Object.fromEntries(stats.map(stat => [stat, table[stat][reached - 1]]));
+}
+
+// The level bonus raises both attack stats on weapons and staves, and both
+// defense stats on other gear
+export function tluBonus(total, itemId) {
+    const stat = BONUS_STATS.get(itemId);
+    if (!stat) return {};
+    const pair = stat === 'ATK' || stat === 'MATK' ? ['ATK', 'MATK'] : ['DEF', 'MDEF'];
+    return tierBonus(total, TLU_TIERS, TLU_BONUS, pair);
+}
+
+export function truBonus(total, itemId) {
+    const stat = BONUS_STATS.get(itemId);
+    return stat ? tierBonus(total, TRU_TIERS, TRU_BONUS, [stat]) : {};
+}
+
+// RP cost of one craft. extras are the items added beyond the recipe's own
+// materials; only equipment takes them.
+export function craftRpCost({ recipeLevel, skillLevel, learned = true, madeBefore = true, extras = [] }) {
+    const skill = Math.max(1, skillLevel);
+    const factor = 2 + (learned ? 0 : 1) + (madeBefore ? 0 : 1);
+    let cost = 2 * recipeLevel;
+    if (skill < recipeLevel) cost += (recipeLevel - skill) * factor * recipeLevel;
+    if (recipeLevel >= 80 && !learned) cost += 400 * recipeLevel - 29000;
+    extras.forEach(({ difficulty }) => {
+        cost += difficulty;
+        if (difficulty > skill) cost += (difficulty - skill) * factor * recipeLevel;
+    });
+    return Math.min(99999, Math.max(10, cost));
+}
+
+// Results the game levels like medicine rather than like a dish
+const MEDICINE_LIKE = ['Cheese', 'Yogurt', 'Mayonnaise'];
+
+// Level (1-10) of a cooked or mixed item from its ingredients' levels
+export function dishLevel(levels, recipe) {
+    if (levels.length === 0) return 1;
+    const average = levels.reduce((sum, level) => sum + level - 1, 0) / levels.length;
+    const roundUp = recipe.skill === 'Chemistry' || MEDICINE_LIKE.includes(recipe.name);
+    return Math.min(10, (roundUp ? Math.ceil(average) : Math.floor(average)) + 1);
+}
+
+export function scaleUseStats(useStats, level, itemId) {
+    const multiplier = 4096 + (LEVEL_STEPS.get(itemId) ?? 512) * (level - 1);
+    return Object.fromEntries(Object.entries(useStats || {}).map(([stat, value]) =>
+        [stat, Number.isFinite(value) ? Math.floor(value * multiplier / 4096) : value]));
 }
 
 // Items used as elemental stones (change the weapon's element) and the

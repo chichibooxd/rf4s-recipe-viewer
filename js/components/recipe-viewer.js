@@ -1,9 +1,9 @@
 import { LoadoutBuilder } from './loadout-builder.js';
-import { CustomItem, sumStats, inheritedStats, materialDifficulty, tduBonus, extraItemEffects, BONUS_SKILL_LEVEL } from '../models/custom-item.js';
+import { CustomItem, sumStats, inheritedStats, extraItemEffects } from '../models/custom-item.js';
 import { attachStatInfo, formatStat, formatBonus } from '../utils/stat-info.js';
 import { EQUIPMENT_CATEGORIES, categoryName, sheetProduces, fixText, materialName as cleanMaterialName, ingredientGroups, usesMaterials } from '../models/item-data.js';
-import { initPlanner, getCraftRpCostForSkill, getPlannerMaxRp, getSkillLevel } from './planner.js';
-import { tluBonus, detectCores, ELEMENTS } from '../models/craft-calculator.js';
+import { initPlanner, getPlannerMaxRp, getSkillLevel } from './planner.js';
+import { totalLevelUsed, totalRarityUsed, tluBonus, truBonus, craftRpCost, dishLevel, scaleUseStats, detectCores, ELEMENTS } from '../models/craft-calculator.js';
 
 // Base effects of usable items (dishes, medicine) from the Item Use Values sheet
 const USE_COLS = [
@@ -322,7 +322,7 @@ export async function initRecipeViewer() {
         }
 
         // Parse Upgrade Values: per-item upgrade effects (combat stats),
-        // hidden cooking effects, and difficulty (used for TDU bonuses)
+        // hidden cooking effects, and difficulty (used for the RP cost of extra items)
         const upgradeSheetId = stringToIndex['Upgrade Values'];
         if (upgradeSheetId !== undefined && sheets[upgradeSheetId]) {
             const upgradeRows = sheets[upgradeSheetId];
@@ -402,10 +402,12 @@ export async function initRecipeViewer() {
         const nameColumn = itemValuesHeaders.indexOf('Item');
         const itemTypeColumn = itemValuesHeaders.indexOf('Item Type');
         const categoryColumn = itemValuesHeaders.indexOf('Category');
+        const itemIdColumn = itemValuesHeaders.indexOf('Dec ID');
+        const rarityColumn = itemValuesHeaders.indexOf('Rarity');
         for (let i = 1; i < itemValuesRows.length; i++) {
             const row = itemValuesRows[i];
             if (!row[nameColumn]) continue;
-            const entry = { name: strings[row[nameColumn]], itemType: row[itemTypeColumn] || 0, category: row[categoryColumn] || 0 };
+            const entry = { name: strings[row[nameColumn]], itemType: row[itemTypeColumn] || 0, category: row[categoryColumn] || 0, itemId: row[itemIdColumn] || 0, rarity: row[rarityColumn] || 0 };
             itemEntries.push(entry);
             (entriesByName[entry.name] ||= []).push(entry);
         }
@@ -423,6 +425,8 @@ export async function initRecipeViewer() {
                 useStats: useEffectsByItem[name] || null,
                 cookStats: upgrade?.cookStats || null,
                 difficulty: upgrade?.difficulty || 0,
+                itemId: entries[index]?.itemId ?? null,
+                rarity: entries[index]?.rarity || 0,
                 element: equipment?.element || null
             };
         }
@@ -758,19 +762,41 @@ export async function initRecipeViewer() {
 
     let equipButtonClickHandler = null;
 
-    // Crafting cost for this recipe, derived from the planner's max RP
-    function renderCraftCost(recipe) {
-        const rpCost = getCraftRpCostForSkill(recipe.skill);
+    function slotRecipe(slot) {
+        return slot instanceof CustomItem ? slot.baseRecipe : recipeByName.get(slot);
+    }
+
+    // Skill level used in formulas; an unset planner skill counts as level 1
+    function craftingSkill(recipe) {
+        return Math.max(1, getSkillLevel(recipe.skill));
+    }
+
+    // Items added beyond the recipe's own materials, which cost extra RP
+    function extraItems(item, isAdded) {
+        return item.slots
+            .map((slot, i) => (slot != null && i >= item.baseRecipe.materials.length && isAdded(i) ? slotRecipe(slot) : null))
+            .filter(Boolean);
+    }
+
+    function rpCostText(recipe, cost) {
         const maxRp = getPlannerMaxRp();
-        if (rpCost === null || maxRp === null) return;
+        const limit = cost > maxRp ? `more than your max RP of ${maxRp}, so the craft would fail` : `planner max RP ${maxRp}`;
+        return `Crafting costs ${cost} RP (${recipe.skill} ${craftingSkill(recipe)}; ${limit})`;
+    }
+
+    // Crafting cost for this recipe at the planner's skill level
+    function renderCraftCost(item) {
+        const recipe = item.baseRecipe;
+        if (recipe.skill === 'Ingredient' || getPlannerMaxRp() === null) return;
 
         const grid = document.createElement('div');
         grid.className = 'stats-grid';
-        const crafts = Math.floor(maxRp / rpCost);
-        appendStatNote(grid, `Crafting costs ${rpCost} RP (planner max RP ${maxRp} → ${crafts} crafts)`);
-        if (recipe.level > getSkillLevel(recipe.skill)) {
-            appendStatNote(grid, `This recipe (Lv.${recipe.level}) is above your ${recipe.skill} skill, so the real RP cost is likely higher.`);
-        }
+        const cost = craftRpCost({
+            recipeLevel: recipe.level,
+            skillLevel: craftingSkill(recipe),
+            extras: extraItems(item, i => item.inherited[i])
+        });
+        appendStatNote(grid, rpCostText(recipe, cost));
         statsContainer.appendChild(grid);
     }
 
@@ -838,7 +864,7 @@ export async function initRecipeViewer() {
             row.appendChild(levelInput);
             row.appendChild(extraLabel);
             materialList.appendChild(row);
-            slotControls.push({ levelInput, extraCheckbox });
+            slotControls.push({ slotIndex: i, levelInput, extraCheckbox });
         }
         body.appendChild(materialList);
 
@@ -901,6 +927,22 @@ export async function initRecipeViewer() {
         }
         populateOverrideOptions();
 
+        // Both raise the RP cost when unticked
+        function addCheckbox(text) {
+            const row = document.createElement('label');
+            row.className = 'craft-field';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = true;
+            checkbox.setAttribute('aria-label', text);
+            row.appendChild(checkbox);
+            row.appendChild(document.createTextNode(` ${text}`));
+            body.appendChild(row);
+            return checkbox;
+        }
+        const learnedCheckbox = addCheckbox('Recipe learned');
+        const madeCheckbox = addCheckbox('Made this item before');
+
         // Results
         const resultsGrid = document.createElement('div');
         resultsGrid.className = 'stats-grid craft-planner-results';
@@ -935,15 +977,11 @@ export async function initRecipeViewer() {
             const levels = slotControls.map(control => parseInt(control.levelInput.value, 10) || 1);
             const extraFlags = slotControls.map(control => control.extraCheckbox.checked);
 
-            // Total Level Used from the entered material levels
-            const totalLevelUsed = levels.reduce((sum, level) => sum + level, 0);
-            const tluBonusStats = tluBonus(totalLevelUsed, isWeapon);
-
-            // Total Difficulty Used from the data (unchanged by levels)
-            const totalDifficulty = materialDifficulty(item, recipeByName);
-            const tduBonusValue = tduBonus(totalDifficulty, isWeapon);
-            const unlocked = skillLevel >= BONUS_SKILL_LEVEL;
-            const tduBonusStat = unlocked && tduBonusValue > 0 ? { [isWeapon ? 'ATK' : 'DEF']: tduBonusValue } : null;
+            const materials = slotControls.map(control => slotRecipe(item.slots[control.slotIndex]));
+            const tlu = totalLevelUsed(levels, skillLevel);
+            const tru = totalRarityUsed(materials.map(material => material?.rarity || 0), skillLevel);
+            const tluBonusStats = tluBonus(tlu, recipe.itemId);
+            const truBonusStats = truBonus(tru, recipe.itemId);
 
             // Inherited effects: checked extras, max 3 in-game
             const extras = item.slots.filter(slot => slot != null)
@@ -966,11 +1004,14 @@ export async function initRecipeViewer() {
             const coreDetection = detectCores(slotControls.map((control, i) =>
                 item.slots[i] instanceof CustomItem ? item.slots[i].baseRecipe.name : item.slots[i]));
 
-            const totalStats = sumStats(baseStats, inheritedEffectValues, unlocked ? tluBonusStats : null, tduBonusStat);
+            const totalStats = sumStats(baseStats, inheritedEffectValues, tluBonusStats, truBonusStats);
 
-            renderStatBox('TLU', totalLevelUsed);
-            Object.entries(tluBonusStats).forEach(([statName, statValue]) => renderStatBox(`TLU ${TLU_STAT_NAMES[statName] || statName}`, `+${statValue}`));
-            if (tduBonusValue > 0) renderStatBox(`TDU ${isWeapon ? 'ATK' : 'DEF'}`, `+${tduBonusValue}`);
+            const renderBonus = (label, stats) => Object.entries(stats).forEach(([statName, statValue]) =>
+                renderStatBox(`${label} ${TLU_STAT_NAMES[statName] || statName}`, `+${statValue}`));
+            renderStatBox('TLU', tlu);
+            renderBonus('TLU', tluBonusStats);
+            renderStatBox('Total rarity', tru);
+            renderBonus('Rarity', truBonusStats);
             if (extraCount > 0) {
                 Object.entries(inheritedEffectValues).forEach(([statName, statValue]) => renderStatBox(`Extra ${statName}`, formatBonus(statName, statValue)));
             }
@@ -986,20 +1027,27 @@ export async function initRecipeViewer() {
                     ? 'All 4 cores present — +10% resistance to non-elemental damage.'
                     : `${coreDetection.count}/4 cores present — all four grant +10% non-elemental resistance.`);
             }
-            if (!unlocked && (Object.keys(tluBonusStats).length > 0 || tduBonusValue > 0)) {
-                renderResultNote(`TLU/TDU bonuses apply at skill ≥ 50 — current level ${skillLevel}, so Total Stats leaves them out.`);
+            if (skillLevel < 50) {
+                renderResultNote(`Below skill 50, total rarity is halved and TLU is ${skillLevel < 30 ? 'quartered' : 'halved'}.`);
             }
             const checkedExtras = extraFlags.filter(Boolean).length;
             if (checkedExtras > 3) {
                 renderResultNote('In-game only 3 extra items impart their effects — extra slots beyond 3 are not counted.');
             }
-            const rpCost = getCraftRpCostForSkill(recipe.skill);
-            if (rpCost !== null) {
-                renderResultNote(`Crafting costs ${rpCost} RP (planner max RP ${getPlannerMaxRp()}).`);
+            if (getPlannerMaxRp() !== null) {
+                const cost = craftRpCost({
+                    recipeLevel: recipe.level,
+                    skillLevel,
+                    learned: learnedCheckbox.checked,
+                    madeBefore: madeCheckbox.checked,
+                    extras: extraItems(item, i => slotControls.some(control => control.slotIndex === i && control.extraCheckbox.checked))
+                });
+                const maxRp = getPlannerMaxRp();
+                renderResultNote(`Crafting costs ${cost} RP at ${recipe.skill} ${skillLevel} (planner max RP ${maxRp}${cost > maxRp ? ' — too little, the craft would fail' : ''}).`);
             }
         }
 
-        const allInputs = [skillInput, elementSelect, lightOreCheckbox, overrideSelect,
+        const allInputs = [skillInput, elementSelect, lightOreCheckbox, overrideSelect, learnedCheckbox, madeCheckbox,
             ...slotControls.flatMap(control => [control.levelInput, control.extraCheckbox])];
         allInputs.forEach(input => {
             input.addEventListener('change', () => {
@@ -1012,11 +1060,11 @@ export async function initRecipeViewer() {
     }
 
     // Render a stat grid section into the stats container
-    function renderStatSection(heading, statValues, extraClass = '', context = 'general') {
+    function renderStatSection(heading, statValues, extraClass = '', context = 'general', container = statsContainer) {
         if (!statValues || Object.keys(statValues).length === 0) return;
         const sectionHeading = document.createElement('h3');
         sectionHeading.textContent = heading;
-        statsContainer.appendChild(sectionHeading);
+        container.appendChild(sectionHeading);
         
         const grid = document.createElement('div');
         grid.className = 'stats-grid';
@@ -1035,7 +1083,7 @@ export async function initRecipeViewer() {
             boxFragment.appendChild(statBox);
         }
         grid.appendChild(boxFragment);
-        statsContainer.appendChild(grid);
+        container.appendChild(grid);
     }
 
     // Render a full-width note inside a stats grid
@@ -1147,12 +1195,12 @@ export async function initRecipeViewer() {
         statsContainer.appendChild(meta);
 
         if (isEquipment) {
-            renderEquipmentStats(item, recipe, isWeapon);
+            renderEquipmentStats(item, recipe);
         } else {
             renderFoodStats(item, recipe);
         }
 
-        renderCraftCost(recipe);
+        renderCraftCost(item);
         renderUsedIn(recipe);
         renderCraftPlanner(item, recipe, isEquipment, isWeapon);
 
@@ -1197,19 +1245,18 @@ export async function initRecipeViewer() {
     }
 
     // Equipment: base + inherited-only contributions (max 3 extra items in-game)
-    // + Total Difficulty Used (TDU) tier bonus.
-    function renderEquipmentStats(item, recipe, isWeapon) {
+    // + the total rarity bonus.
+    function renderEquipmentStats(item, recipe) {
         const inheritedContributions = inheritedStats(item, recipeByName);
 
-        // TDU tier bonus (applies at skill >= 50)
-        const totalDifficulty = materialDifficulty(item, recipeByName);
-        const tduBonusValue = tduBonus(totalDifficulty, isWeapon);
-        const unlocked = getSkillLevel(recipe.skill) >= BONUS_SKILL_LEVEL;
-        const tduBonusStat = unlocked && tduBonusValue > 0 ? { [isWeapon ? 'ATK' : 'DEF']: tduBonusValue } : null;
+        const totalRarity = totalRarityUsed(
+            item.slots.map(slot => (slot == null ? 0 : slotRecipe(slot)?.rarity || 0)), craftingSkill(recipe));
+        const rarityBonus = truBonus(totalRarity, recipe.itemId);
+        const bonusText = Object.entries(rarityBonus).map(([stat, value]) => `+${value} ${stat}`).join(', ');
 
-        const totalStatValues = sumStats(recipe.baseStats, inheritedContributions.stats, tduBonusStat);
+        const totalStatValues = sumStats(recipe.baseStats, inheritedContributions.stats, rarityBonus);
         if (Object.keys(totalStatValues).length > 0 &&
-            (Object.keys(inheritedContributions.stats).length > 0 || tduBonusValue > 0)) {
+            (Object.keys(inheritedContributions.stats).length > 0 || bonusText)) {
             const totalHeading = document.createElement('h3');
             totalHeading.textContent = 'Total Stats';
             statsContainer.appendChild(totalHeading);
@@ -1231,11 +1278,8 @@ export async function initRecipeViewer() {
                 totalFragment.appendChild(statBox);
             }
             totalGrid.appendChild(totalFragment);
-            if (tduBonusValue > 0) {
-                const bonusText = `+${tduBonusValue} ${isWeapon ? 'ATK' : 'DEF'} (TDU ${totalDifficulty})`;
-                appendStatNote(totalGrid, unlocked
-                    ? `Includes Total Difficulty bonus (skill ≥ 50): ${bonusText}`
-                    : `Total Difficulty bonus ${bonusText} applies once the Planner's ${recipe.skill} skill is 50+.`);
+            if (bonusText) {
+                appendStatNote(totalGrid, `Includes the total rarity bonus: ${bonusText} (total rarity ${totalRarity})`);
             }
             statsContainer.appendChild(totalGrid);
         }
@@ -1256,11 +1300,46 @@ export async function initRecipeViewer() {
         renderStatSection('As Upgrade Material', recipe.upgradeStats, '', 'upgrade');
     }
 
-    // Food/medicine: base use effects + hidden cooking effects of ingredients.
-    // Dish level in-game is the average ingredient level (level data is not
-    // available in this dataset), so base effects are shown unscaled.
+    // Food/medicine: use effects at the dish level given by the ingredient
+    // levels, plus the hidden cooking effects of the ingredients.
     function renderFoodStats(item, recipe) {
-        renderStatSection('Dish Effects (base)', recipe.useStats, '', 'general');
+        const levelled = document.createElement('div');
+        const materials = item.slots.filter(slot => slot != null);
+
+        function renderDishEffects(levels) {
+            const level = dishLevel(levels, recipe);
+            levelled.replaceChildren();
+            renderStatSection(`Dish Effects (Lv.${level})`, scaleUseStats(recipe.useStats, level, recipe.itemId), '', 'general', levelled);
+        }
+
+        if (recipe.useStats && recipe.skill !== 'Ingredient' && materials.length > 0) {
+            const inputs = materials.map(slot => {
+                const name = slot instanceof CustomItem ? slot.baseRecipe.name : slot;
+                const row = document.createElement('label');
+                row.className = 'craft-material-row';
+                row.appendChild(textSpan('', `${name} level`));
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.min = 1;
+                input.max = 10;
+                input.value = 1;
+                input.setAttribute('aria-label', `${name} level`);
+                row.appendChild(input);
+                return { row, input };
+            });
+            const levelList = document.createElement('div');
+            levelList.className = 'craft-material-list dish-levels';
+            inputs.forEach(({ row, input }) => {
+                levelList.appendChild(row);
+                input.addEventListener('change', () => renderDishEffects(
+                    inputs.map(control => Math.min(10, Math.max(1, parseInt(control.input.value, 10) || 1)))));
+            });
+            statsContainer.appendChild(levelList);
+            statsContainer.appendChild(levelled);
+            renderDishEffects(materials.map(() => 1));
+        } else {
+            renderStatSection('Use Effects', recipe.useStats, '', 'general');
+        }
 
         const totalCookEffects = sumStats(...item.slots.map(material => {
             const materialRecipe = recipeByName.get(material);

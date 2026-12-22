@@ -1,5 +1,6 @@
-import { CustomItem, sumStats, inheritedStats, materialDifficulty, tduBonus, BONUS_SKILL_LEVEL } from '../models/custom-item.js';
+import { CustomItem, sumStats, inheritedStats } from '../models/custom-item.js';
 import { getSkillLevel } from './planner.js';
+import { totalRarityUsed, truBonus } from '../models/craft-calculator.js';
 import { attachStatInfo, formatStat, COMBAT_STAT_ORDER } from '../utils/stat-info.js';
 
 export class LoadoutBuilder {
@@ -189,26 +190,22 @@ export class LoadoutBuilder {
         // - equipped item contributes its base stats (from the recipe)
         // - only player-inherited slots (max 3 extra items) contribute
         //   their upgrade stats; the recipe's required materials add none
-        // - Total Difficulty Used (TDU) tier bonus adds ATK (weapons) or
-        //   DEF (other equipment), applies at skill level >= 50
+        // - the total rarity of everything used adds a tier bonus
         const contributionParts = [];
-        let tduAtk = 0;
-        let tduDef = 0;
-        const locked = [];
+        const rarityTotals = {};
         Object.values(this.slots).forEach(item => {
             if (!item) return;
             const baseRecipe = item.baseRecipe;
-            const isWeapon = this.weaponSubtypes.includes(baseRecipe.subtype);
-            const inherited = inheritedStats(item, this.recipeByName);
-            const bonus = tduBonus(materialDifficulty(item, this.recipeByName), isWeapon);
-            const unlocked = getSkillLevel(baseRecipe.skill) >= BONUS_SKILL_LEVEL;
-            if (bonus > 0 && !unlocked) {
-                locked.push(`${baseRecipe.name} +${bonus} ${isWeapon ? 'ATK' : 'DEF'} (${baseRecipe.skill})`);
-            }
-            if (unlocked && isWeapon) tduAtk += bonus;
-            else if (unlocked) tduDef += bonus;
-            const tduEntry = unlocked && bonus > 0 ? { [isWeapon ? 'ATK' : 'DEF']: bonus } : null;
-            contributionParts.push(baseRecipe.baseStats, inherited.stats, tduEntry);
+            const rarities = item.slots.map(slot => {
+                const used = slot instanceof CustomItem ? slot.baseRecipe : this.recipeByName.get(slot);
+                return used?.rarity || 0;
+            });
+            const total = totalRarityUsed(rarities, Math.max(1, getSkillLevel(baseRecipe.skill)));
+            const bonus = truBonus(total, baseRecipe.itemId);
+            Object.entries(bonus).forEach(([stat, value]) => {
+                rarityTotals[stat] = (rarityTotals[stat] || 0) + value;
+            });
+            contributionParts.push(baseRecipe.baseStats, inheritedStats(item, this.recipeByName).stats, bonus);
         });
         const totalStats = sumStats(...contributionParts);
 
@@ -229,20 +226,11 @@ export class LoadoutBuilder {
             boxFragment.appendChild(statBox);
         });
 
-        if (tduAtk > 0 || tduDef > 0) {
+        const bonusText = Object.entries(rarityTotals).map(([stat, value]) => `+${value} ${stat}`).join(', ');
+        if (bonusText) {
             const note = document.createElement('div');
             note.className = 'stat-note';
-            const parts = [];
-            if (tduAtk > 0) parts.push(`+${tduAtk} ATK`);
-            if (tduDef > 0) parts.push(`+${tduDef} DEF`);
-            note.textContent = `Includes Total Difficulty bonus (skill ≥ 50): ${parts.join(', ')}`;
-            boxFragment.appendChild(note);
-        }
-
-        if (locked.length > 0) {
-            const note = document.createElement('div');
-            note.className = 'stat-note';
-            note.textContent = `Not included until the Planner skill is ${BONUS_SKILL_LEVEL}+: ${locked.join(', ')}`;
+            note.textContent = `Includes total rarity bonuses: ${bonusText}`;
             boxFragment.appendChild(note);
         }
 
